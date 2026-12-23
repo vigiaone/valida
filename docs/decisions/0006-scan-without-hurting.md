@@ -14,7 +14,13 @@ turn the panel into a way to probe the inside of the network.
 
 - **The scanner connects to one address.** nuclei gets a DNS server that knows the target's name
   only and points it at a relay on the scanner's loopback, which passes the bytes to the address the
-  target resolved to at the start. The app sees its real name; no template reaches anything else.
+  target resolved to at the start. The app sees its real name; a template that asks for another
+  name finds none. nuclei follows redirects on the same host only (`-fhr`), because one to an IP
+  number would not ask the DNS server. What is left (a template with an address written in it) is
+  for the network: the scanner's NetworkPolicy in `deploy/k8s.yaml`.
+- **TLS ends at the relay**, also for a public address, whose certificate the relay checks. Without
+  that the answers could not be counted, and an app behind a firewall that turns the scanner away
+  would look clean.
 - **The file decides what and how hard.** `targets.domains` and `targets.internal` say what may be a
   target, `scan.*` the hours and the ceilings. A page cannot go past them, and they are checked again
   when a round starts. IP numbers are never accepted.
@@ -23,7 +29,7 @@ turn the panel into a way to probe the inside of the network.
 - **A brake outside nuclei.** The scanner measures the app before the scan and every 5 seconds
   during it; several slow or failed answers in a row cut the relay and kill nuclei.
 - **Each round is valid or not, with a reason.** It is not when the brake stopped it, time ran out,
-  nuclei sent too little, too many requests failed, or the app turned most of them away. Only a valid
+  nuclei sent too little, too many requests failed, or the app turned most of them away (from a public address, a 403 counts too). Only a valid
   round closes a finding, and only one whose template it ran.
 - **No request or answer is stored**, only template, severity, matcher and path without the query.
 

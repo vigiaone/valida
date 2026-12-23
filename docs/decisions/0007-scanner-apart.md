@@ -28,3 +28,7 @@ both mean the middle of the day.
 
 A scan lost to a restart waits for next week, or for somebody to press the button. More scanners
 would not scan faster; to do that, the unique column is what would change.
+
+nuclei runs as the same user as the scanner, with an environment of its own but in reach of the
+scanner's. If a target's answer ever took nuclei over, what it would get is the token: it can take
+rounds and hand in results, not read the panel, change a target or reach a database.

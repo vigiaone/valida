@@ -3,7 +3,10 @@ package scan
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -260,6 +263,68 @@ func TestCheckRoundAndDeadTarget(t *testing.T) {
 	}
 }
 
+// A connection test while a scan holds the port of the same URL: neither is in the other's way.
+func TestCheckBesideAScan(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	j := job(t, "https", addr(srv))
+	ctx, cancel := context.WithCancelCause(t.Context())
+	live, scanned := &Live{}, make(chan wire.Result, 1)
+	go func() { scanned <- scanner(t, "endless").Run(ctx, j, live) }()
+	for live.requests.Load() == 0 && ctx.Err() == nil {
+		time.Sleep(20 * time.Millisecond)
+	}
+	k := j
+	k.Kind = wire.KindCheck
+	if res := scanner(t, "crash").Run(t.Context(), k, &Live{}); !res.Valid {
+		t.Errorf("check: %+v", res)
+	}
+	cancel(ErrCanceled)
+	if res := <-scanned; res.Reason != wire.ReasonCanceled {
+		t.Errorf("scan: %+v", res)
+	}
+}
+
+// A public https address: its certificate is checked, and its answers are counted too, a firewall's
+// 403 among them.
+func TestPublicAddress(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		status int // of everything but the front page
+		roots  bool
+		reason string
+	}{{"fine", 404, true, ""}, {"firewall", 403, true, wire.ReasonRefused}, {"busy", 429, true, wire.ReasonRefused}, {"another certificate", 200, false, wire.ReasonDown}} {
+		t.Run(c.name, func(t *testing.T) {
+			l, err := net.Listen("tcp", "[::1]:0") // the relay takes the same port on 127.0.0.1
+			if err != nil {
+				t.Skip("no IPv6 here")
+			}
+			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/" {
+					w.WriteHeader(c.status)
+				}
+			}))
+			srv.Listener.Close()
+			srv.Listener = l
+			srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+			srv.StartTLS()
+			defer srv.Close()
+			_, port, _ := net.SplitHostPort(l.Addr().String())
+			s := scanner(t, "ok")
+			s.look = func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{netip.IPv6Loopback()}, nil }
+			if c.roots {
+				s.roots = x509.NewCertPool()
+				s.roots.AddCert(srv.Certificate())
+			}
+			j := job(t, "https", "")
+			j.Target.URL = "https://example.com:" + port // the name in httptest's certificate
+			if res := s.Run(t.Context(), j, &Live{}); res.Reason != c.reason || res.Valid != (c.reason == "") {
+				t.Errorf("%+v", res)
+			}
+		})
+	}
+}
+
 func TestAddressesRefused(t *testing.T) {
 	for ip, want := range map[string][2]bool{ // external, internal
 		"8.8.8.8": {true, true}, "10.43.1.2": {false, true}, "192.168.99.12": {false, true}, "100.64.0.1": {false, true},
@@ -298,7 +363,7 @@ func TestArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if arg(a, "-rl") != "5" || arg(a, "-pt") != "http" || !slices.Contains(a, "-ni") {
+	if arg(a, "-rl") != "5" || arg(a, "-pt") != "http" || !slices.Contains(a, "-ni") || !slices.Contains(a, "-fhr") {
 		t.Errorf("args %v", a)
 	}
 	for _, tag := range wire.AlwaysExcluded {
@@ -363,6 +428,12 @@ func TestRealNuclei(t *testing.T) {
 		if f[2] != "valid" {
 			if res.Valid || res.Reason != f[2] {
 				t.Errorf("%s: want %s", f[0], f[2])
+			}
+			continue
+		}
+		if f[3] == "" { // only that it goes to the end
+			if !res.Valid {
+				t.Errorf("%s: want a valid round", f[0])
 			}
 			continue
 		}

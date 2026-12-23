@@ -468,8 +468,8 @@ func (s *server) apiClaim(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, maxAPIBody, &c) {
 		return
 	}
-	if (c.Kind != wire.KindScan && c.Kind != wire.KindCheck) || len(c.NucleiVersion) > 40 || len(c.TemplatesVersion) > 40 {
-		api.Error(w, http.StatusBadRequest, api.CodeBadJSON, "kind is scan or check")
+	if (c.Kind != wire.KindScan && c.Kind != wire.KindCheck) || !versionText.MatchString(c.NucleiVersion) || !versionText.MatchString(c.TemplatesVersion) {
+		api.Error(w, http.StatusBadRequest, api.CodeBadJSON, "kind is scan or check, the versions are plain")
 		return
 	}
 	now, what := s.now(), "nuclei "+c.NucleiVersion+", templates "+c.TemplatesVersion

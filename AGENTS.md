@@ -64,7 +64,7 @@ go run . worker                              # the jobs
 | `Dockerfile.scanner`, `scanner.env.example`, `tools/smoke.sh` | the scanner's image, its environment and its real test |
 | `deploy/k8s.yaml` | the example for Kubernetes: panel, worker, scanner, the three probes (rule 21), to copy into the repository that deploys |
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
-| `docs/decisions/` | decisions that are expensive to change (0002: YAML-first config; 0003: the environment holds only secrets and bootstrap; 0004: one name per app, the files and folders; 0006: scanning without hurting; 0007: the scanner apart, one round at a time) |
+| `docs/decisions/` | decisions that are expensive to change (0002: YAML-first config; 0003: the environment holds only secrets and bootstrap; 0004: one name per app, the files and folders; 0006: scanning without hurting; 0007: the scanner apart, one round at a time; 0008: what goes to vigia) |
 
 ## Rules a change must keep
 
@@ -135,7 +135,8 @@ Each rule: what, the goweb decision behind it, the best example among our apps.
     **To remove it** from an app that will never report: delete `report.go` and
     `report_test.go`, the `reportKeys` line in `fileConfig` (config.go) and the commented keys
     in `config.example.yaml`. What an app reports is a kind defined in
-    goweb/report first, queued in the same transaction as the change.
+    goweb/report first, queued in the same transaction as the change. Here it is each finished scan,
+    counts only (0008, `TestReportRounds`).
 13. **The healthcheck follows `VALIDA_LISTEN`** in every form (`TestHealthURL`); never hardcode the
     port elsewhere.
 14. **Timeouts and limits.** Server read/write/idle timeouts and a header limit; every handler
@@ -168,7 +169,7 @@ Each rule: what, the goweb decision behind it, the best example among our apps.
     else (a late worker, someone else's API) is `/api/v1/health` only (`TestProbes`).
 
 22. **Nothing reaches a target but through `internal/scan`** (here 0006). The relay goes to the one
-    address the target resolved to and answers DNS for that name alone; no loopback, link-local or
+    address the target resolved to and answers DNS for that name alone, redirects stay on the host; no loopback, link-local or
     multicast, private only for an internal address. What is in `wire.AlwaysExcluded` never becomes
     a setting. nuclei's command line is built from checked fields only (`TestArgs`); never add a
     free-text option.

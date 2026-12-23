@@ -1,7 +1,7 @@
 # valida on Kubernetes: the panel, the worker, the scanner, and how the kubelet asks after them. An example to
 # copy into the repository that deploys (there the image is pinned to X.Y.Z-BUILD). Not in here:
-# the namespace, PostgreSQL, the route (Ingress or HTTPRoute) and the NetworkPolicies. The
-# scanner's must let it out only to the panel, DNS and the services it scans; each of those has to let it in.
+# the namespace, PostgreSQL, the route (Ingress or HTTPRoute) and the other NetworkPolicies. The
+# scanner's is the last thing here: complete it with the services it scans; each of those has to let it in.
 #
 # Before it, in the same namespace:
 #   ConfigMap valida-config    valida.yaml (config.example.yaml; trusted_proxies = the pod network)
@@ -210,3 +210,28 @@ spec:
   selector: { app: valida }
   ports:
   - { name: http, port: 80, targetPort: http }
+---
+# The scanner goes to DNS, the panel and its targets, and nowhere else (docs/decisions/0006).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: valida-scanner }
+spec:
+  podSelector: { matchLabels: { app: valida-scanner } }
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+  - to:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+    ports:
+    - { protocol: UDP, port: 53 }
+    - { protocol: TCP, port: 53 }
+  - to:
+    - podSelector: { matchLabels: { app: valida } }
+    ports:
+    - { protocol: TCP, port: 8080 }
+  # one like this for each target, with the port of its pods
+  - to:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: wiki } }
+      podSelector: { matchLabels: { app: wiki } }
+    ports:
+    - { protocol: TCP, port: 8080 }

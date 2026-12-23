@@ -195,9 +195,10 @@ sign-out (`sessions.json`). With `VALIDA_AUTH_DB` they are in the
 database instead. Why the config is one file: [decision 0002](docs/decisions/0002-yaml-first-config.md); why the environment holds only secrets: [0003](docs/decisions/0003-env-only-secrets.md); the names of the files and folders: [0004](docs/decisions/0004-names-and-files.md).
 
 **Reporting to vigia** (optional, off by default): with `vigia_central` in the config file the
-worker sends what the app collects to the family's central platform, outbound only (its token,
-`VIGIA_CENTRAL_TOKEN`, in `worker.env`); with
-`panel: false` the installation is headless. See `report.go`.
+worker sends each finished scan to the family's central platform, outbound only (its token,
+`VIGIA_CENTRAL_TOKEN`, in `worker.env`): the target's name, whether the scan counts and how many
+findings are open, never an address, a test or a path
+([decision 0008](docs/decisions/0008-reporting-to-vigia.md)). With `panel: false` the installation is headless.
 
 ## Testing and security
 

@@ -39,14 +39,16 @@ type relay struct {
 	host      string // the target's name
 	port      string
 	https     bool
-	internal  bool   // an address was given: this side speaks TLS for it when the URL is https
+	internal  bool   // an address was given
 	upstream  string // ip:port, resolved once
 	upTLS     bool
+	roots     *x509.CertPool // tests: who signs the target's certificate
 	listener  net.Listener
 	dns       net.PacketConn
 	conns     sync.Map
 	answers   atomic.Int64 // responses seen
 	refusals  atomic.Int64 // of them, 421, 429, 502, 503 and 504
+	forbidden atomic.Int64 // and 403
 	denied    atomic.Int64 // other names asked for
 	closed    atomic.Bool
 	dialLimit time.Duration
@@ -73,13 +75,15 @@ func usable(a netip.Addr, internal bool) bool {
 	return internal || !(a.IsPrivate() || shared.Contains(a))
 }
 
-// newRelay resolves the target and opens the relay and its name server on 127.0.0.1.
-func newRelay(ctx context.Context, t wire.Target, look lookup, allowLoopback bool) (*relay, error) {
+// newRelay resolves the target and opens the relay and its name server on 127.0.0.1. nuclei finds
+// it by the port of the URL; anyPort is for a connection test, which has no nuclei and may happen
+// while a scan holds that port.
+func newRelay(ctx context.Context, t wire.Target, look lookup, allowLoopback, anyPort bool, roots *x509.CertPool) (*relay, error) {
 	u, err := url.Parse(t.URL)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, errAddress
 	}
-	r := &relay{host: strings.ToLower(u.Hostname()), port: u.Port(), https: u.Scheme == "https", internal: t.Address != "", dialLimit: 10 * time.Second}
+	r := &relay{host: strings.ToLower(u.Hostname()), port: u.Port(), https: u.Scheme == "https", internal: t.Address != "", roots: roots, dialLimit: 10 * time.Second}
 	if _, err := netip.ParseAddr(r.host); err == nil {
 		return nil, errAddress
 	}
@@ -87,6 +91,7 @@ func newRelay(ctx context.Context, t wire.Target, look lookup, allowLoopback boo
 		r.port = map[bool]string{true: "443", false: "80"}[r.https]
 	}
 	host, port := r.host, r.port
+	r.upTLS = r.https // to the address the world sees, as the world does
 	if r.internal {
 		addr, isTLS := strings.CutPrefix(t.Address, "tls:")
 		r.upTLS = isTLS
@@ -114,10 +119,14 @@ func newRelay(ctx context.Context, t wire.Target, look lookup, allowLoopback boo
 		}
 	}
 	r.upstream = net.JoinHostPort(ip.String(), port)
-	if r.listener, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", r.port)); err != nil {
+	listen := r.port
+	if anyPort {
+		listen = "0"
+	}
+	if r.listener, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", listen)); err != nil {
 		return nil, fmt.Errorf("relay: %w", err)
 	}
-	if r.https && r.internal {
+	if r.https { // TLS ends here, so that the answers can be counted
 		cert, err := selfSigned(r.host)
 		if err != nil {
 			r.listener.Close()
@@ -135,7 +144,7 @@ func newRelay(ctx context.Context, t wire.Target, look lookup, allowLoopback boo
 }
 
 func (r *relay) resolver() string { return r.dns.LocalAddr().String() }
-func (r *relay) local() string    { return net.JoinHostPort("127.0.0.1", r.port) }
+func (r *relay) local() string    { return r.listener.Addr().String() }
 
 // Close cuts everything, the open connections included.
 func (r *relay) Close() {
@@ -177,9 +186,9 @@ func (r *relay) pipe(c net.Conn) {
 		return
 	}
 	if r.upTLS {
-		// a service inside the cluster has a certificate of its own making: the network policy
-		// and the resolved address say who it is, as with the plain ones
-		up = tls.Client(up, &tls.Config{ServerName: r.host, InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}) // #nosec G402 -- see above
+		// a public address has to prove its name; a service inside the cluster has a certificate of
+		// its own making, and the network policy and the resolved address say who it is
+		up = tls.Client(up, &tls.Config{ServerName: r.host, RootCAs: r.roots, InsecureSkipVerify: r.internal, MinVersion: tls.VersionTLS12}) // #nosec G402 -- see above
 	}
 	defer r.track(up)()
 	go func() {
@@ -203,8 +212,7 @@ func (r *relay) pipe(c net.Conn) {
 	}
 }
 
-// count notes the status of a response that starts at b. On an https target without an internal
-// address the bytes are encrypted and nothing is counted.
+// count notes the status of a response that starts at b.
 func (r *relay) count(b []byte) {
 	if len(b) < 12 || !bytes.HasPrefix(b, []byte("HTTP/1.")) {
 		return
@@ -213,6 +221,8 @@ func (r *relay) count(b []byte) {
 	switch string(b[9:12]) {
 	case "421", "429", "502", "503", "504":
 		r.refusals.Add(1)
+	case "403":
+		r.forbidden.Add(1)
 	}
 }
 
@@ -264,8 +274,7 @@ func (r *relay) answer(q []byte) []byte {
 	return a
 }
 
-// selfSigned is the certificate the relay shows nuclei for an https name whose service speaks
-// plain HTTP inside.
+// selfSigned is the certificate the relay shows nuclei for an https name.
 func selfSigned(host string) (tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

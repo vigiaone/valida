@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"time"
 
@@ -357,6 +358,9 @@ func (s *store) finish(ctx context.Context, id int64, w wire.Result, now time.Ti
 	return r, err
 }
 
+// versionText is what the scanner may say of its versions: no free text.
+var versionText = regexp.MustCompile(`^[0-9A-Za-z.+-]{0,40}$`)
+
 // checkResult holds a scanner's result to what one may be, before anything is stored.
 func checkResult(w wire.Result) error {
 	known := []string{wire.ReasonAddress, wire.ReasonDown, wire.ReasonSlow, wire.ReasonFailing, wire.ReasonFew, wire.ReasonEarly, wire.ReasonErrors, wire.ReasonRefused,
@@ -368,7 +372,7 @@ func checkResult(w wire.Result) error {
 		return errors.New("reason")
 	case min(w.Seconds, w.Baseline, w.Peak) < 0 || min(w.Templates, w.Requests, w.Planned, w.Errors) < 0:
 		return errors.New("a negative number")
-	case len(w.NucleiVersion) > 40 || len(w.TemplatesVersion) > 40:
+	case !versionText.MatchString(w.NucleiVersion) || !versionText.MatchString(w.TemplatesVersion):
 		return errors.New("version")
 	case len(w.Findings) > 2000 || len(w.Covered) > 5000:
 		return errors.New("too long a list")

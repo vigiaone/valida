@@ -16,4 +16,5 @@ First version.
   config file, and a brake that stops the scan when the app gets slow or stops answering.
 - Each scan says whether it counts, and why not.
 - Findings open, close, come back, or are accepted until a date. No request or answer is stored.
+- Optional reporting to vigia: that each scan ran and how many findings are open, nothing else.
 - An API for all of it.

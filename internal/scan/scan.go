@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -36,6 +38,7 @@ type Scanner struct {
 
 	look     lookup
 	loopback bool // tests: the target is on this machine
+	roots    *x509.CertPool
 }
 
 const (
@@ -91,7 +94,7 @@ func (s *Scanner) Run(ctx context.Context, j wire.Job, live *Live) (res wire.Res
 	if every == 0 {
 		every = 5 * time.Second
 	}
-	r, err := newRelay(ctx, j.Target, look, s.loopback)
+	r, err := newRelay(ctx, j.Target, look, s.loopback, j.Kind == wire.KindCheck, s.roots)
 	if errors.Is(err, errAddress) {
 		return bad(wire.ReasonAddress)
 	} else if err != nil {
@@ -165,7 +168,13 @@ func (s *Scanner) Run(ctx context.Context, j wire.Job, live *Live) (res wire.Res
 		res.Peak = max(res.Peak, int(d.Milliseconds()))
 		return bad(wire.ReasonFailing)
 	}
-	if reason := judge(res, r.answers.Load(), r.refusals.Load()); reason != "" {
+	refused := r.refusals.Load()
+	if !r.internal && status != http.StatusForbidden {
+		// between us and a public address there may be a firewall that answers 403 to a scanner; an
+		// app reached from inside says 403 for reasons of its own
+		refused += r.forbidden.Load()
+	}
+	if reason := judge(res, r.answers.Load(), refused); reason != "" {
 		return bad(reason)
 	}
 	res.Covered = s.covered(ctx, j, r, work)
@@ -183,7 +192,7 @@ func judge(r wire.Result, answers, refusals int64) string {
 		return wire.ReasonEarly
 	case r.Errors*10 > r.Requests:
 		return wire.ReasonErrors
-	case answers > 0 && refusals*2 > answers:
+	case answers == 0 || refusals*2 > answers: // nothing counted proves nothing
 		return wire.ReasonRefused
 	}
 	return ""
@@ -245,6 +254,7 @@ func (s *Scanner) args(j wire.Job, r *relay, work string) ([]string, error) {
 	a = append([]string{"-u", j.Target.URL}, a...)
 	a = append(a, "-r", resolvers, "-rl", strconv.Itoa(p.Rate), "-c", strconv.Itoa(p.Concurrency), "-bs", "1",
 		"-timeout", strconv.Itoa(p.TimeoutSeconds), "-retries", strconv.Itoa(p.Retries), "-mhe", "1000",
+		"-fhr", // a redirect is followed on the same host only: one to an IP number would not need our name server
 		"-or", "-stats", "-sj", "-si", "5", "-jsonl", "-o", filepath.Join(work, "found.jsonl"))
 	if r.https && r.internal {
 		a = append(a, "-H", "X-Forwarded-Proto: https")
