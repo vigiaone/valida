@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to valida. Versions follow [SemVer](https://semver.org/); images are
+published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
+`registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
+
+## 0.1.0 — 2026-12-23
+
+First version.
+
+- Targets: each app with its address, weekdays, hour and profile; an internal address to go straight
+  to the service.
+- Scans with nuclei, one at a time, only inside the hours set in the config file; a missed one is
+  written down and not run late. Scan now, test a connection, stop, pause.
+- Gentle by design: requests per second and tests at the same time per profile, ceilings in the
+  config file, and a brake that stops the scan when the app gets slow or stops answering.
+- Each scan says whether it counts, and why not.
+- Findings open, close, come back, or are accepted until a date. No request or answer is stored.
+- An API for all of it.

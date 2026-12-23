@@ -1,0 +1,19 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.profiles_title}}</h1>
+  <p class="lede">{{.T.profiles_lede}}</p>
+</section>
+{{with .Data}}
+{{template "done" (say .Done $.T)}}
+{{if $.Boss}}<p><a class="btn" href="/profiles/new">{{$.T.profile_new}}</a></p>{{end}}
+<div class="card"><table>
+  <thead><tr><th>{{$.T.f_name}}</th><th>{{$.T.f_rate}}</th><th>{{$.T.f_concurrency}}</th><th>{{$.T.f_max_minutes}}</th><th>{{$.T.f_severities}}</th><th>{{$.T.targets_title}}</th></tr></thead>
+  <tbody>{{range .Profiles}}<tr>
+    <td>{{if $.Boss}}<a href="/profiles/{{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td>{{.Rate}}</td><td>{{.Concurrency}}</td><td>{{.MaxMinutes}}</td>
+    <td class="small">{{range $i, $s := .Severities}}{{if $i}}, {{end}}{{index $.T (print "sev_" $s)}}{{end}}</td><td>{{index $.Data.Used .Name}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+<p class="small">{{$.T.always_out}} <span class="mono">{{join .Excluded ", "}}</span>.</p>
+{{end}}
+{{template "foot" .}}

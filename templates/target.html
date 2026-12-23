@@ -1,0 +1,34 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker"><a href="/targets">{{$.T.targets_title}}</a></p>
+  <h1>{{.V.Name}}</h1>
+  <p class="lede mono">{{.V.URL}}</p>
+</section>
+{{template "done" (say .Done $.T)}}
+{{if $.Editor}}
+<div class="buttons">
+  <form method="post" action="/targets/{{.V.ID}}/run" class="inline buttons">{{$.CSRF}}{{if .Outside}}<label class="tick"><input type="checkbox" name="outside" value="1" required> {{$.T.run_outside}} ({{.Window}})</label>{{end}}<button{{if .Waiting}} disabled{{end}}>{{$.T.run_now}}</button></form>
+  <form method="post" action="/targets/{{.V.ID}}/check" class="inline">{{$.CSRF}}<button class="secondary">{{$.T.check}}</button></form>
+  <form method="post" action="/targets/{{.V.ID}}/pause" class="inline">{{$.CSRF}}<input type="hidden" name="enabled" value="{{if .V.Enabled}}0{{else}}1{{end}}"><button class="secondary">{{if .V.Enabled}}{{$.T.pause}}{{else}}{{$.T.resume}}{{end}}</button></form>
+  {{if $.Boss}}<a class="btn secondary" href="/targets/{{.V.ID}}/edit">{{$.T.edit}}</a>{{end}}
+</div>
+{{end}}
+<div class="card"><dl class="facts">
+  <dt>{{$.T.col_state}}</dt><dd>{{if .V.Enabled}}{{$.T.active}}{{else}}<span class="pill">{{$.T.paused}}</span>{{end}}</dd>
+  <dt>{{$.T.schedule}}</dt><dd>{{if .V.Days}}{{range $i, $d := .V.Days}}{{if $i}}, {{end}}{{day $d $.T}}{{end}} · {{.V.At}}{{else}}{{$.T.by_hand}}{{end}}</dd>
+  <dt>{{$.T.col_next}}</dt><dd>{{when .V.Next $.TZ $.Lang}}</dd>
+  <dt>{{$.T.address}}</dt><dd class="mono small">{{if .V.Address}}{{.V.Address}}{{else}}{{$.T.address_none}}{{end}}</dd>
+  <dt>{{$.T.col_profile}}</dt><dd class="mono small">{{.V.Profile}}</dd>
+  <dt>{{$.T.last_valid}}</dt><dd>{{if .V.Valid.ID}}<a href="/rounds/{{.V.Valid.ID}}">{{when .V.Valid.Finished $.TZ $.Lang}}</a>{{else}}{{$.T.never}}{{end}}</dd>
+  {{if .Check.ID}}<dt>{{$.T.check}}</dt><dd>{{when .Check.CreatedAt $.TZ $.Lang}} · {{if eq .Check.Status "done"}}{{if .Check.Valid}}<span class="pill ok">{{$.T.check_ok}}</span> {{.Check.Baseline}} ms{{else}}<span class="pill danger">{{$.T.check_bad}}</span> {{index $.T (print "reason_" .Check.Reason)}}{{end}}{{else}}<span class="pill info">{{index $.T (print "out_" .Check.Status)}}</span>{{end}}</dd>{{end}}
+</dl></div>
+<div class="cat"><h2>{{$.T.findings_title}} · {{.V.Open.Total}}</h2><div class="rule"></div></div>
+{{if .Findings}}{{template "findingtable" (dict "Rows" .Findings "Page" $ "Now" now "Back" "" "Act" false)}}
+<p><a href="/findings?target={{.V.ID}}">{{$.T.see_all}}</a></p>{{else}}<div class="card"><p>{{$.T.findings_empty}}</p></div>{{end}}
+<div class="cat"><h2>{{$.T.rounds_title}}</h2><div class="rule"></div></div>
+{{if .Rounds}}{{template "roundtable" (rows .Rounds $)}}{{else}}<div class="card"><p>{{$.T.rounds_empty}}</p></div>{{end}}
+{{template "roundlegend" $}}
+{{if $.Boss}}<details><summary>{{$.T.delete}}</summary><form method="post" action="/targets/{{.V.ID}}/delete">{{$.CSRF}}<p>{{$.T.delete_warn}}</p><button class="secondary">{{$.T.delete_yes}} {{.V.Name}}</button></form></details>{{end}}
+{{end}}
+{{template "foot" .}}

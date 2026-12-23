@@ -1,0 +1,26 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker"><a href="/rounds">{{$.T.rounds_title}}</a></p>
+  <h1>{{.R.Target}}</h1>
+  <p class="lede">{{if .R.Started.IsZero}}{{when .R.CreatedAt $.TZ $.Lang}}{{else}}{{when .R.Started $.TZ $.Lang}}{{end}}</p>
+</section>
+{{if eq .R.Status "running"}}<p role="status"><progress max="100" value="{{.R.Percent}}" aria-label="{{$.T.progress}}">{{.R.Percent}}%</progress> {{.R.Percent}}% · {{.R.Requests}} {{$.T.of}} {{.R.Planned}} {{$.T.requests}} · {{.R.Latency}} ms</p>{{end}}
+{{if .Stopping}}<p role="status"><span class="pill warn">{{$.T.stopping}}</span></p>{{else if and $.Editor (ne .R.Status "done")}}<form method="post" action="/rounds/{{.R.ID}}/stop" class="buttons">{{$.CSRF}}<button>{{$.T.stop}}</button></form>{{end}}
+<div class="card"><dl class="facts">
+  <dt>{{$.T.col_result}}</dt><dd>{{template "outcome" (dict "R" .R "T" $.T)}}{{if .R.CancelBy}} <span class="mono small">{{.R.CancelBy}}</span>{{end}}</dd>
+  <dt>{{$.T.col_target}}</dt><dd><a href="/targets/{{.R.TargetID}}">{{.R.Target}}</a></dd>
+  <dt>{{$.T.asked_by}}</dt><dd>{{if .R.Scheduled}}{{$.T.by_schedule}}{{else}}<span class="mono small">{{.R.CreatedBy}}</span>{{end}}</dd>
+  <dt>{{$.T.col_profile}}</dt><dd><span class="mono small">{{.R.Profile}}</span>{{if .R.Settings.Rate}} · {{.R.Settings.Rate}} {{$.T.per_second}} · {{$.T.up_to}} {{.R.Settings.MaxMinutes}} min{{end}}</dd>
+  {{if eq .R.Status "done"}}<dt>{{$.T.col_took}}</dt><dd>{{took .R.Seconds}}</dd>
+  <dt>{{$.T.col_requests}}</dt><dd>{{.R.Requests}} {{$.T.of}} {{.R.Planned}} · {{.R.Errors}} {{$.T.errors}}</dd>
+  <dt>{{$.T.templates}}</dt><dd>{{.R.Templates}}</dd>
+  <dt>{{$.T.answer_time}}</dt><dd>{{.R.Baseline}} ms → {{.R.Peak}} ms</dd>
+  <dt>{{$.T.col_found}}</dt><dd>{{.R.Found}} · {{.R.New}} {{$.T.new_ones}} · {{.R.Gone}} {{$.T.gone_ones}}</dd>
+  {{if .R.Nuclei}}<dt>nuclei</dt><dd class="mono small">{{.R.Nuclei}} · {{.R.Release}}</dd>{{end}}{{end}}
+</dl></div>
+{{if .New}}<div class="cat"><h2>{{$.T.new_title}}</h2><div class="rule"></div></div>
+{{template "findingtable" (dict "Rows" .New "Page" $ "Now" now "Back" "" "Act" false)}}{{end}}
+{{template "roundlegend" $}}
+{{end}}
+{{template "foot" .}}

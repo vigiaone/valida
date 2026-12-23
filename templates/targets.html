@@ -1,0 +1,13 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.targets_title}}</h1>
+  <p class="lede">{{.T.targets_lede}}</p>
+</section>
+{{with .Data}}
+{{template "done" (say .Done $.T)}}
+{{if $.Boss}}<p><a class="btn" href="/targets/new">{{$.T.target_new}}</a></p>{{end}}
+{{if .Targets}}{{template "targettable" (rows .Targets $)}}{{else}}<div class="card"><p>{{$.T.targets_empty}}</p></div>{{end}}
+{{template "roundlegend" $}}
+{{end}}
+{{template "foot" .}}

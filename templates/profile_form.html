@@ -1,0 +1,24 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker"><a href="/profiles">{{$.T.profiles_title}}</a></p>
+  <h1>{{if .New}}{{$.T.profile_new}}{{else}}{{.P.Name}}{{end}}</h1>
+</section>
+<div class="card"><form method="post" action="/profiles{{if not .New}}/{{.P.Name}}{{end}}">{{$.CSRF}}
+{{if .New}}  <div class="field"><label for="name">{{$.T.f_name}}</label><input id="name" name="name" value="{{.P.Name}}" maxlength="40" required autocomplete="off" spellcheck="false" aria-describedby="name-hint name-err"{{if index .Bad "name"}} aria-invalid="true"{{end}}><p class="hint" id="name-hint">{{$.T.h_name}}</p>{{template "err" (dict "E" (index .Bad "name") "F" "name" "T" $.T)}}</div>
+{{end}}  <div class="row">
+  <div class="field"><label for="rate">{{$.T.f_rate}}</label><input id="rate" name="rate" value="{{.P.Rate}}" type="number" min="1" max="{{.MaxRate}}" required aria-describedby="rate-hint rate-err"{{if index .Bad "rate"}} aria-invalid="true"{{end}}><p class="hint" id="rate-hint">{{$.T.h_rate}} {{.MaxRate}}.</p>{{template "err" (dict "E" (index .Bad "rate") "F" "rate" "T" $.T)}}</div>
+  <div class="field"><label for="concurrency">{{$.T.f_concurrency}}</label><input id="concurrency" name="concurrency" value="{{.P.Concurrency}}" type="number" min="1" max="{{.MaxConc}}" required aria-describedby="concurrency-hint concurrency-err"{{if index .Bad "concurrency"}} aria-invalid="true"{{end}}><p class="hint" id="concurrency-hint">{{$.T.h_concurrency}} {{.MaxConc}}.</p>{{template "err" (dict "E" (index .Bad "concurrency") "F" "concurrency" "T" $.T)}}</div>
+  <div class="field"><label for="max_minutes">{{$.T.f_max_minutes}}</label><input id="max_minutes" name="max_minutes" value="{{.P.MaxMinutes}}" type="number" min="5" max="{{.MaxMinutes}}" required aria-describedby="max_minutes-hint max_minutes-err"{{if index .Bad "max_minutes"}} aria-invalid="true"{{end}}><p class="hint" id="max_minutes-hint">{{$.T.h_max_minutes}} {{.MaxMinutes}}.</p>{{template "err" (dict "E" (index .Bad "max_minutes") "F" "max_minutes" "T" $.T)}}</div>
+  </div><div class="row">
+  <div class="field"><label for="timeout_seconds">{{$.T.f_timeout}}</label><input id="timeout_seconds" name="timeout_seconds" value="{{.P.TimeoutSeconds}}" type="number" min="1" max="60" required aria-describedby="timeout_seconds-err"{{if index .Bad "timeout_seconds"}} aria-invalid="true"{{end}}>{{template "err" (dict "E" (index .Bad "timeout_seconds") "F" "timeout_seconds" "T" $.T)}}</div>
+  <div class="field"><label for="retries">{{$.T.f_retries}}</label><input id="retries" name="retries" value="{{.P.Retries}}" type="number" min="0" max="3" required aria-describedby="retries-err"{{if index .Bad "retries"}} aria-invalid="true"{{end}}>{{template "err" (dict "E" (index .Bad "retries") "F" "retries" "T" $.T)}}</div>
+  </div>
+  <fieldset class="field"><legend>{{$.T.f_severities}}</legend>{{range .Severities}}<label><input type="checkbox" name="severities" value="{{.}}"{{if $.Data.Has .}} checked{{end}}> {{index $.T (print "sev_" .)}}</label>{{end}}{{template "err" (dict "E" (index .Bad "severities") "F" "severities" "T" $.T)}}</fieldset>
+  <div class="field"><label for="exclude_tags">{{$.T.f_exclude_tags}}</label><textarea id="exclude_tags" name="exclude_tags" rows="2" spellcheck="false"{{if index .Bad "exclude_tags"}} aria-invalid="true"{{end}}>{{join .P.ExcludeTags ", "}}</textarea>{{template "err" (dict "E" (index .Bad "exclude_tags") "F" "exclude_tags" "T" $.T)}}</div>
+  <div class="field"><label for="exclude_templates">{{$.T.f_exclude_templates}}</label><textarea id="exclude_templates" name="exclude_templates" rows="3" spellcheck="false"{{if index .Bad "exclude_templates"}} aria-invalid="true"{{end}}>{{join .P.ExcludeTemplates ", "}}</textarea><p class="hint">{{$.T.h_exclude}}</p>{{template "err" (dict "E" (index .Bad "exclude_templates") "F" "exclude_templates" "T" $.T)}}</div>
+  <div class="buttons"><button>{{$.T.save}}</button> <a class="btn secondary" href="/profiles">{{$.T.cancel}}</a></div>
+</form></div>
+{{if not .New}}<details><summary>{{$.T.delete}}</summary><form method="post" action="/profiles/{{.P.Name}}/delete">{{$.CSRF}}<p>{{$.T.profile_delete_warn}}</p><button class="secondary">{{$.T.delete_yes}} {{.P.Name}}</button></form></details>{{end}}
+{{end}}
+{{template "foot" .}}

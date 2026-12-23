@@ -1,0 +1,83 @@
+# valida.yaml — every setting of valida in one file (docs/decisions/0002, 0003). Copy it to
+# config/valida.yaml; compose mounts config/ at /config and sets VALIDA_CONFIG=/config/valida.yaml
+# (docs/decisions/0004). Unknown keys are refused. Secrets are never here: a key ending in _env
+# names the variable that holds the value, one of its own (not VALIDA_DB, VALIDA_SECRET or another
+# of valida's, not one another key names). The environment holds only VALIDA_LISTEN,
+# VALIDA_DATA_DIR, VALIDA_DB, VALIDA_CONFIG and the secrets (panel.env.example, worker.env.example);
+# a variable that used to hold a setting (VALIDA_LANG, VALIDA_BASE_URL...) refuses the start.
+#
+# The app reads the file again every minute. lang, targets and scan change at once; the rest waits
+# for a restart (the log says so). A file that doesn't parse is refused and the last good
+# one stays in use, across restarts too (kept in the database).
+
+# The public address, https (the sign-in cookies are Secure). Required for the panel.
+base_url: https://valida.example.org
+
+# When the browser asks for neither pt nor en.
+lang: en
+
+# The look: bolha (yellow, the community's tools) or gcn (red, gutocarvalho.net). VISUAL.md.
+family: gcn
+
+# Dates on the pages, and where the worker's default schedule counts its hours.
+timezone: America/Sao_Paulo
+
+# The reverse proxy's addresses, so the rate limits (sign-in, API tokens) see the real client.
+# Under docker compose the app sees the proxy through the docker bridge, not 127.0.0.1.
+trusted_proxies: [172.16.0.0/12]
+
+# What may be scanned. A target's address must be in one of these domains (or inside one); its
+# internal address, when it has one, under one of the suffixes. An empty list accepts nothing.
+targets:
+  domains: [example.org]
+  internal: [svc.cluster.local]
+
+# How hard, and when. These are ceilings: the profiles on the panel stay below them.
+scan:
+  window: "01:00-06:00"   # scheduled scans start and end in here (timezone above)
+  late_minutes: 30        # a scan that could not be queued this long after its hour is missed
+  max_rate: 20            # requests per second
+  max_concurrency: 10     # tests at the same time
+  max_minutes: 120
+  slow_factor: 5          # the brake: this many times slower than before the scan...
+  slow_floor_ms: 2000     # ...and slower than this...
+  strikes: 3              # ...this many probes in a row (one every 5 s), and the scan stops
+  keep_days: 400          # how long rounds are kept
+
+# For `valida scan` only: where the panel is, and the variable with its token
+# (valida token add scanner --days 365 --scope scan:run).
+scanner:
+  url: http://valida:8080
+  token_env: VALIDA_SCANNER_TOKEN
+
+# Sign-in (goweb auth). Without this section: local accounts only, TOTP for admins.
+# Any number of Mastodon instances and OIDC providers, at most one local; see goweb's README,
+# "Several providers (YAML)". VALIDA_SECRET and VALIDA_AUTH_KEY stay in the environment.
+# The providers live here, in this file (0002), not in a separate auth.yaml: 0004's providers
+# file is for apps that keep goweb's file apart from their settings.
+auth:
+  session_ttl: 4h
+  providers:
+    - id: local
+      type: local
+      label: Local account
+      totp_level: admin   # viewer | editor | admin (TOTP from that level up) | off
+    # - id: bolha
+    #   type: mastodon
+    #   label: bolha.us
+    #   instance: https://bolha.us
+    #   client_id_env: VALIDA_BOLHA_CLIENT_ID
+    #   client_secret_env: VALIDA_BOLHA_CLIENT_SECRET
+    #   roles: {Owner: admin, Moderator: editor}
+
+# /metrics for Prometheus, on a port of its own (off when left out), the panel's alone. It asks
+# for no token: publish it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
+# metrics:
+#   listen: 127.0.0.1:9090   # in a container ":9090", with the port published on 127.0.0.1
+
+# Reporting to vigia, the central platform (report.go; off without vigia_central).
+# vigia_central:
+#   url: https://central.example
+#   token_env: VIGIA_CENTRAL_TOKEN   # the variable's name; it must start with VIGIA_CENTRAL_
+# panel: false                       # headless: no panel; run only `valida worker`
+# instance: main                     # which installation, for the platform (default: host name)

@@ -1,0 +1,212 @@
+# valida on Kubernetes: the panel, the worker, the scanner, and how the kubelet asks after them. An example to
+# copy into the repository that deploys (there the image is pinned to X.Y.Z-BUILD). Not in here:
+# the namespace, PostgreSQL, the route (Ingress or HTTPRoute) and the NetworkPolicies. The
+# scanner's must let it out only to the panel, DNS and the services it scans; each of those has to let it in.
+#
+# Before it, in the same namespace:
+#   ConfigMap valida-config    valida.yaml (config.example.yaml; trusted_proxies = the pod network)
+#   Secret    valida-panel     VALIDA_SECRET, VALIDA_AUTH_KEY and what the panel's *_env keys name
+#   Secret    valida-worker    the worker's own secrets; may be empty (worker.env.example)
+#   Secret    valida-scanner   VALIDA_SCANNER_TOKEN and nothing else (scanner.env.example)
+#   Secret    valida-db        VALIDA_DB, the postgres:// DSN (not SQLite: two pods share it)
+#   Secret    valida-auth-db   VALIDA_AUTH_DB, the DSN of the role valida_auth: the panel's alone, never the
+#                             worker's (docs/decisions/0005; README > Several replicas)
+#   Secret    regcred         only when the registry asks for a login
+#
+# The three probes (goweb decision 0020):
+#   startupProbe    /livez   up to 60 s to connect and migrate; the other two wait for it
+#   readinessProbe  /readyz  the database answers and the pod is not stopping: gets requests or not
+#   livenessProbe   /livez   the process answers. Never /readyz here: a database that is down
+#                            would restart every pod, and a restart does not bring it back
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valida
+  labels: { app: valida }
+spec:
+  # Nothing of the panel is on disk: accounts, tokens and sessions are in VALIDA_AUTH_DB. Without it
+  # they are files: then 1 replica, Recreate, and a volume at /data (VALIDA_DATA_DIR=/data).
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # the new pod answers before an old one goes
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: valida }
+  template:
+    metadata:
+      labels: { app: valida }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30 # the app takes up to 25 s: 5 unready, 20 for the requests in flight
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      imagePullSecrets:
+      - name: regcred
+      topologySpreadConstraints: # not both on one node, when there is a choice
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector: { matchLabels: { app: valida } }
+      containers:
+      - name: valida
+        image: registry.gutocarvalho.net/images/valida:X.Y.Z-BUILD
+        env:
+        - { name: VALIDA_CONFIG, value: /config/valida.yaml }
+        envFrom:
+        - secretRef: { name: valida-panel }
+        - secretRef: { name: valida-db }
+        - secretRef: { name: valida-auth-db }
+        ports:
+        - { name: http, containerPort: 8080 }
+        startupProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /readyz, port: http }
+          periodSeconds: 5
+          timeoutSeconds: 3 # /readyz gives its checks 2 s
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true } # the folder, not subPath: the app sees a changed file
+        - { name: tmp, mountPath: /tmp }
+      volumes:
+      - name: config
+        configMap: { name: valida-config }
+      - name: tmp
+        emptyDir: { sizeLimit: 16Mi }
+---
+# No probes: it has no server. Its pulse is on the runs page and in /api/v1/health.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valida-worker
+  labels: { app: valida-worker }
+spec:
+  replicas: 1
+  strategy: { type: Recreate } # the old one ends its job before the new one starts
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: valida-worker }
+  template:
+    metadata:
+      labels: { app: valida-worker }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120 # let a running job finish
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      imagePullSecrets:
+      - name: regcred
+      containers:
+      - name: valida-worker
+        image: registry.gutocarvalho.net/images/valida:X.Y.Z-BUILD
+        args: [worker]
+        env:
+        - { name: VALIDA_CONFIG, value: /config/valida.yaml }
+        envFrom:
+        - secretRef: { name: valida-worker }
+        - secretRef: { name: valida-db }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true }
+        - { name: tmp, mountPath: /tmp }
+      volumes:
+      - name: config
+        configMap: { name: valida-config }
+      - name: tmp
+        emptyDir: { sizeLimit: 16Mi }
+---
+# The scanner: nuclei, one token, no database. No probes: it has no server; its pulse is the check
+# "scanner" of /api/v1/health.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valida-scanner
+  labels: { app: valida-scanner }
+spec:
+  replicas: 1 # more would only wait: one scan runs at a time
+  strategy: { type: Recreate }
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: valida-scanner }
+  template:
+    metadata:
+      labels: { app: valida-scanner }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60 # hand in the result
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+        sysctls: # its relay listens on 80 and 443 of the pod's own loopback
+        - { name: net.ipv4.ip_unprivileged_port_start, value: "0" }
+      imagePullSecrets:
+      - name: regcred
+      containers:
+      - name: valida-scanner
+        image: registry.gutocarvalho.net/images/valida-scanner:X.Y.Z-BUILD
+        env:
+        - { name: VALIDA_CONFIG, value: /config/valida.yaml }
+        envFrom:
+        - secretRef: { name: valida-scanner }
+        resources:
+          requests: { cpu: 100m, memory: 512Mi }
+          limits: { memory: 2Gi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true }
+        - { name: tmp, mountPath: /tmp }
+      volumes:
+      - name: config
+        configMap: { name: valida-config }
+      - name: tmp
+        emptyDir: { sizeLimit: 256Mi }
+---
+# a node being drained takes one panel at a time
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: valida }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: valida } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: valida }
+spec:
+  selector: { app: valida }
+  ports:
+  - { name: http, port: 80, targetPort: http }

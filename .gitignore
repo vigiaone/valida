@@ -1,0 +1,10 @@
+.env
+panel.env
+worker.env
+scanner.env
+valida.env
+valida.yaml
+/config/
+/data/
+/valida
+.claude/worktrees/

@@ -1,0 +1,44 @@
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}" data-family="{{.Family}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.T.title}}</title>
+<meta name="robots" content="noindex">
+{{if .Refresh}}<meta http-equiv="refresh" content="15">
+{{end}}<link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/valida.css?v={{.Version}}">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="bubble"></span>{{.T.title}}</a>
+  <nav class="toplinks" aria-label="{{.T.nav_app}}">
+    <a class="toggle" href="/api-docs"{{if eq .Nav "api"}} aria-current="page"{{end}}>API</a>
+    <a class="toggle" href="/release-notes"{{if eq .Nav "releases"}} aria-current="page"{{end}}>{{.T.notes}}</a>
+    {{if .Admin}}<a class="toggle" href="/admin/users">{{.T.users}}</a>{{end}}
+    <span class="langsel"><a href="?lang=pt"{{if eq .Lang "pt"}} aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a></span>
+    {{if .Account}}{{if .Local}}<a class="toggle who" href="/account" title="{{.Account}} · {{.T.account}}">{{.Account}}</a>{{else}}<span class="toggle who" title="{{.Account}}">{{.Account}}</span>{{end}}
+    <form method="post" action="/logout" class="inline">{{.CSRF}}<button class="toggle">{{.T.logout}}</button></form>
+    {{else}}<a class="toggle" href="/login">{{.T.login}}</a>{{end}}
+  </nav>
+</header>
+{{if .Account}}<nav class="sections" aria-label="{{.T.nav_sections}}">
+  <a class="toggle" href="/"{{if eq .Nav "summary"}} aria-current="page"{{end}}>{{.T.nav_summary}}</a>
+  <a class="toggle" href="/targets"{{if eq .Nav "targets"}} aria-current="page"{{end}}>{{.T.nav_targets}}</a>
+  <a class="toggle" href="/findings"{{if eq .Nav "findings"}} aria-current="page"{{end}}>{{.T.nav_findings}}</a>
+  <a class="toggle" href="/rounds"{{if eq .Nav "rounds"}} aria-current="page"{{end}}>{{.T.nav_rounds}}</a>
+  <a class="toggle" href="/profiles"{{if eq .Nav "profiles"}} aria-current="page"{{end}}>{{.T.nav_profiles}}</a>
+</nav>{{end}}
+<main>
+{{end}}
+{{define "foot"}}</main>
+<footer>
+  <a href="/release-notes">valida {{.Version}}</a> ·
+  <a href="https://gitlab.gutocarvalho.net/open/vigia/valida">{{.T.source}}</a> ·
+  {{if eq .Family "gcn"}}{{.T.part_of_gcn}} <a href="https://gutocarvalho.net">gutocarvalho.net</a>{{else}}{{.T.part_of}} <a href="https://bolha.io">bolha.io</a>{{end}}
+</footer>
+</div>
+</body>
+</html>
+{{end}}

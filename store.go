@@ -1,0 +1,257 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/dbkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/sqlitekit"
+)
+
+// The data lives in PostgreSQL or in one SQLite file (goweb decision 0010): VALIDA_DB is a
+// postgres:// DSN or a file path. The SQL is written once with "?" placeholders, rebound for
+// PostgreSQL (dbkit.Rebind). Times are UTC text (dbkit.TimeLayout) on both, TIMESTAMPTZ columns
+// on PostgreSQL, read back with dbkit.ParseTime.
+
+// schema is the app's tables, written once: ID, TIME and nothing else differ between the two.
+const schema = `
+CREATE TABLE profiles (
+  name              TEXT PRIMARY KEY,
+  rate              INTEGER NOT NULL,
+  concurrency       INTEGER NOT NULL,
+  timeout_seconds   INTEGER NOT NULL,
+  retries           INTEGER NOT NULL,
+  max_minutes       INTEGER NOT NULL,
+  severities        TEXT NOT NULL,
+  exclude_tags      TEXT NOT NULL,
+  exclude_templates TEXT NOT NULL,
+  updated_by        TEXT NOT NULL,
+  updated_at        TIME NOT NULL
+);
+CREATE TABLE targets (
+  id             ID,
+  name           TEXT NOT NULL UNIQUE,
+  url            TEXT NOT NULL,
+  address        TEXT NOT NULL,
+  enabled        INTEGER NOT NULL,
+  days           TEXT NOT NULL,
+  start_at       TEXT NOT NULL,
+  profile        TEXT NOT NULL,
+  schedule_since TIME NOT NULL,
+  created_by     TEXT NOT NULL,
+  created_at     TIME NOT NULL,
+  updated_by     TEXT NOT NULL,
+  updated_at     TIME NOT NULL
+);
+CREATE TABLE rounds (
+  id                ID,
+  target_id         BIGINT NOT NULL,
+  target            TEXT NOT NULL,
+  kind              TEXT NOT NULL,
+  slot              TEXT UNIQUE,
+  running           INTEGER UNIQUE,
+  status            TEXT NOT NULL,
+  valid             INTEGER NOT NULL DEFAULT 0,
+  reason            TEXT NOT NULL DEFAULT '',
+  created_by        TEXT NOT NULL,
+  created_at        TIME NOT NULL,
+  not_after         TIME NOT NULL,
+  started_at        TIME,
+  heartbeat_at      TIME,
+  deadline          TIME,
+  finished_at       TIME,
+  cancel_by         TEXT NOT NULL DEFAULT '',
+  claim             TEXT NOT NULL DEFAULT '',
+  profile           TEXT NOT NULL,
+  settings          TEXT NOT NULL DEFAULT '',
+  seconds           INTEGER NOT NULL DEFAULT 0,
+  templates         BIGINT NOT NULL DEFAULT 0,
+  requests          BIGINT NOT NULL DEFAULT 0,
+  planned           BIGINT NOT NULL DEFAULT 0,
+  errors            BIGINT NOT NULL DEFAULT 0,
+  baseline_ms       INTEGER NOT NULL DEFAULT 0,
+  latency_ms        INTEGER NOT NULL DEFAULT 0,
+  peak_ms           INTEGER NOT NULL DEFAULT 0,
+  nuclei_version    TEXT NOT NULL DEFAULT '',
+  templates_version TEXT NOT NULL DEFAULT '',
+  found             INTEGER NOT NULL DEFAULT 0,
+  fresh             INTEGER NOT NULL DEFAULT 0,
+  gone              INTEGER NOT NULL DEFAULT 0,
+  reported          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX rounds_target ON rounds (target_id, id);
+CREATE INDEX rounds_status ON rounds (status, kind, id);
+CREATE TABLE findings (
+  id              ID,
+  target_id       BIGINT NOT NULL,
+  target          TEXT NOT NULL,
+  template        TEXT NOT NULL,
+  matcher         TEXT NOT NULL,
+  path            TEXT NOT NULL,
+  name            TEXT NOT NULL,
+  severity        TEXT NOT NULL,
+  status          TEXT NOT NULL,
+  first_seen      TIME NOT NULL,
+  last_seen       TIME NOT NULL,
+  opened_round    BIGINT NOT NULL,
+  last_round      BIGINT NOT NULL,
+  gone_at         TIME,
+  accepted_until  TIME,
+  accepted_reason TEXT NOT NULL DEFAULT '',
+  accepted_by     TEXT NOT NULL DEFAULT '',
+  UNIQUE (target_id, template, matcher, path)
+);
+CREATE INDEX findings_status ON findings (status, target_id);
+CREATE TABLE pulses (
+  name   TEXT PRIMARY KEY,
+  at     TIME NOT NULL,
+  detail TEXT NOT NULL
+);
+`
+
+var (
+	idType   = regexp.MustCompile(`\bID,`)
+	timeType = regexp.MustCompile(`\bTIME\b`)
+)
+
+// sqliteSchema is run at every start, so each statement says IF NOT EXISTS. A column added later
+// goes in a sqlitekit.AddColumns list; never edit a released statement.
+var sqliteSchema = func() []string {
+	s := timeType.ReplaceAllString(idType.ReplaceAllString(schema, "INTEGER PRIMARY KEY AUTOINCREMENT,"), "TEXT")
+	s = strings.NewReplacer("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", "CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ").Replace(s)
+	out := []string{}
+	for st := range strings.SplitSeq(s, ";") {
+		if st = strings.TrimSpace(st); st != "" {
+			out = append(out, st)
+		}
+	}
+	return out
+}()
+
+// pgMigrations is the same on PostgreSQL. Released migrations are never edited or reordered:
+// a change is a new step ("app-2") appended here.
+var pgMigrations = []pgkit.Migration{{Name: "app-1",
+	SQL: timeType.ReplaceAllString(idType.ReplaceAllString(schema, "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,"), "TIMESTAMPTZ")}}
+
+// optionalSQLite and optionalPG are the tables of optional parts (report.go adds its queue).
+var (
+	optionalSQLite []string
+	optionalPG     []pgkit.Migration
+)
+
+func isDSN(target string) bool {
+	return strings.HasPrefix(target, "postgres://") || strings.HasPrefix(target, "postgresql://")
+}
+
+type store struct {
+	db   *sql.DB
+	jobs *jobs.Store // the worker's schedule and queue (goweb jobs)
+}
+
+// openStore opens the database and brings its tables up to date: the app's, then goweb's
+// (jobs; confkit's last good config file), then the optional parts'. Only appended to.
+func openStore(target string) (*store, error) {
+	var (
+		db  *sql.DB
+		err error
+	)
+	if isDSN(target) {
+		m := slices.Concat(pgMigrations, jobs.PostgresMigrations, confkit.PostgresMigrations, optionalPG)
+		db, err = pgkit.Open(target, pgkit.Options{}, m...)
+	} else {
+		db, err = sqlitekit.Open(target, false, slices.Concat(sqliteSchema, []string{jobs.Schema, confkit.Schema}, optionalSQLite)...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	st := &store{db: db, jobs: &jobs.Store{DB: db}}
+	if err := st.seedProfiles(context.Background(), time.Now()); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return st, nil
+}
+
+func (s *store) Close() error { return s.db.Close() }
+
+func (s *store) q(query string) string { return dbkit.Rebind(s.db, query) }
+
+func dbTime(t time.Time) string { return t.UTC().Format(dbkit.TimeLayout) }
+
+var errNotFound = errors.New("not found")
+
+// inTx runs f in one transaction.
+func (s *store) inTx(ctx context.Context, f func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// querier is a database or a transaction.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// scanRow is a row or the current one of many.
+type scanRow interface{ Scan(...any) error }
+
+func each[T any](rows *sql.Rows, err error, one func(scanRow) (T, error)) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []T{}
+	for rows.Next() {
+		v, err := one(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func csv(s string) []string {
+	out := []string{}
+	for v := range strings.SplitSeq(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// beat and pulse: when the scanner last asked for work, and what it is.
+func (s *store) beat(ctx context.Context, name, detail string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, s.q(`INSERT INTO pulses (name, at, detail) VALUES (?, ?, ?)
+		ON CONFLICT (name) DO UPDATE SET at = excluded.at, detail = excluded.detail`), name, dbTime(at), detail)
+	return err
+}
+
+func (s *store) pulse(ctx context.Context, name string) (time.Time, string, error) {
+	var (
+		at     sql.NullString
+		detail string
+	)
+	err := s.db.QueryRowContext(ctx, s.q(`SELECT at, detail FROM pulses WHERE name = ?`), name).Scan(&at, &detail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, "", nil
+	}
+	return dbkit.ParseTime(at), detail, err
+}

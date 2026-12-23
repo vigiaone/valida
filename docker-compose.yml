@@ -1,0 +1,109 @@
+# valida with everything it needs on one host: PostgreSQL, the panel, the worker (the same image)
+# and the scanner. Step by step: README > Install.
+#
+#   cp .env.example .env                  # compose's: database password, image, host port
+#   cp panel.env.example panel.env        # the panel's secrets
+#   cp worker.env.example worker.env      # the worker's secrets (none unless it reports)
+#   cp scanner.env.example scanner.env    # the scanner's token (README > Install, step 3)
+#   mkdir -p config && cp config.example.yaml config/valida.yaml   # every setting
+#   docker compose up -d
+#
+# Put the panel behind your HTTPS reverse proxy (127.0.0.1:${VALIDA_PORT:-8080}); the worker
+# has no port. PostgreSQL creates valida's role and database on first boot (an empty ./data/postgres).
+x-hardening: &hardening
+  read_only: true
+  tmpfs: ["/tmp:size=16m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  valida:
+    <<: *hardening
+    image: ${VALIDA_IMAGE:-registry.gutocarvalho.net/images/valida:latest}
+    # build: .              # to build from this checkout instead of pulling the image
+    container_name: valida
+    env_file: panel.env
+    environment:
+      VALIDA_DB: postgres://valida:${VALIDA_DB_PASSWORD:?set VALIDA_DB_PASSWORD in .env}@postgres:5432/valida?sslmode=disable
+      VALIDA_DATA_DIR: /data             # local accounts, API tokens, revoked sessions
+      # the directory, not the file: the app reads the file again when it changes, and a
+      # mounted file keeps its old content after an atomic `mv`
+      VALIDA_CONFIG: /config/valida.yaml
+    volumes:
+      - ./data/valida:/data
+      - ./config:/config:ro
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:${VALIDA_PORT:-8080}:8080"
+      # - "127.0.0.1:9090:9090"   # /metrics, with metrics.listen in the YAML; never a public address
+    networks: [default, scan]
+    depends_on:
+      valida-data: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+
+  valida-worker:
+    <<: *hardening
+    image: ${VALIDA_IMAGE:-registry.gutocarvalho.net/images/valida:latest}
+    container_name: valida-worker
+    command: ["worker"]
+    stop_grace_period: 2m  # let a running job finish
+    healthcheck:
+      disable: true  # no server here (unless headless, report.go); the runs page shows its pulse
+    env_file: worker.env   # its own secrets, never a share of the panel's (VIGIA_CENTRAL_TOKEN)
+    environment:
+      VALIDA_DB: postgres://valida:${VALIDA_DB_PASSWORD}@postgres:5432/valida?sslmode=disable
+      VALIDA_CONFIG: /config/valida.yaml
+    volumes:
+      - ./config:/config:ro
+    mem_limit: 128m
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  # runs nuclei. It scans what this network reaches, so it is on a network of its own with the
+  # panel, not on the database's.
+  valida-scanner:
+    <<: *hardening
+    image: ${VALIDA_SCANNER_IMAGE:-registry.gutocarvalho.net/images/valida-scanner:latest}
+    container_name: valida-scanner
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    stop_grace_period: 1m  # hand in the result
+    sysctls: {net.ipv4.ip_unprivileged_port_start: 0}   # its relay listens on 80 and 443, inside the container
+    env_file: scanner.env
+    environment:
+      VALIDA_CONFIG: /config/valida.yaml
+    volumes:
+      - ./config:/config:ro
+    mem_limit: 2g
+    networks: [scan]
+
+  # gives ./data/valida to the user the image runs as (nonroot, 65532), once per start
+  valida-data:
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+    command: ["chown", "65532:65532", "/data"]
+    volumes:
+      - ./data/valida:/data
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: valida
+      POSTGRES_DB: valida
+      POSTGRES_PASSWORD: ${VALIDA_DB_PASSWORD}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U valida -d valida"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  default:
+    name: valida
+  scan:
+    name: valida-scan

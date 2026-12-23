@@ -1,0 +1,20 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker"><a href="/targets">{{$.T.targets_title}}</a></p>
+  <h1>{{if .T.ID}}{{$.T.target_edit}}{{else}}{{$.T.target_new}}{{end}}</h1>
+</section>
+<div class="card"><form method="post" action="/targets{{if .T.ID}}/{{.T.ID}}{{end}}">{{$.CSRF}}
+  <div class="field"><label for="name">{{$.T.f_name}}</label><input id="name" name="name" value="{{.T.Name}}" maxlength="40" required autocomplete="off" spellcheck="false" aria-describedby="name-hint name-err"{{if index .Bad "name"}} aria-invalid="true"{{end}}><p class="hint" id="name-hint">{{$.T.h_name}}</p>{{template "err" (dict "E" (index .Bad "name") "F" "name" "T" $.T)}}</div>
+  <div class="field"><label for="url">{{$.T.f_url}}</label><input id="url" name="url" value="{{.T.URL}}" type="url" maxlength="300" required autocomplete="off" placeholder="https://…" aria-describedby="url-hint url-err"{{if index .Bad "url"}} aria-invalid="true"{{end}}><p class="hint" id="url-hint">{{$.T.h_url}} {{join .Domains ", "}}</p>{{template "err" (dict "E" (index .Bad "url") "F" "url" "T" $.T)}}</div>
+  <div class="field"><label for="address">{{$.T.address}}</label><input id="address" name="address" value="{{.T.Address}}" maxlength="300" autocomplete="off" spellcheck="false" placeholder="app.namespace.svc.cluster.local:8080" aria-describedby="address-hint address-err"{{if index .Bad "address"}} aria-invalid="true"{{end}}><p class="hint" id="address-hint">{{$.T.h_address}} {{join .Internal ", "}}</p>{{template "err" (dict "E" (index .Bad "address") "F" "address" "T" $.T)}}</div>
+  <fieldset class="field"><legend>{{$.T.f_days}}</legend>{{range .Week}}<label><input type="checkbox" name="days" value="{{printf "%d" .}}"{{if $.Data.Has .}} checked{{end}}> {{day . $.T}}</label>{{end}}<p class="hint">{{$.T.h_days}}</p>{{template "err" (dict "E" (index .Bad "days") "F" "days" "T" $.T)}}</fieldset>
+  <div class="row">
+  <div class="field"><label for="at">{{$.T.f_at}}</label><input id="at" name="at" value="{{.T.At}}" type="time" aria-describedby="at-hint at-err"{{if index .Bad "at"}} aria-invalid="true"{{end}}><p class="hint" id="at-hint">{{$.T.h_at}} {{.Window}}</p>{{template "err" (dict "E" (index .Bad "at") "F" "at" "T" $.T)}}</div>
+  <div class="field"><label for="profile">{{$.T.col_profile}}</label><select id="profile" name="profile"{{if index .Bad "profile"}} aria-invalid="true"{{end}}>{{range .Profiles}}<option value="{{.Name}}"{{if eq .Name $.Data.T.Profile}} selected{{end}}>{{.Name}} · {{.Rate}} {{$.T.per_second}}</option>{{end}}</select><p class="hint">{{$.T.h_profile}}</p>{{template "err" (dict "E" (index .Bad "profile") "F" "profile" "T" $.T)}}</div>
+  </div>
+  <p><label class="tick"><input type="checkbox" name="enabled" value="1"{{if .T.Enabled}} checked{{end}}> {{$.T.f_enabled}}</label></p>
+  <div class="buttons"><button>{{$.T.save}}</button> <a class="btn secondary" href="/targets{{if .T.ID}}/{{.T.ID}}{{end}}">{{$.T.cancel}}</a></div>
+</form></div>
+{{end}}
+{{template "foot" .}}

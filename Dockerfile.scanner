@@ -1,0 +1,39 @@
+# The scanner: nuclei with its templates inside (the pod reaches the targets, not the internet) and
+# `valida scan`. Built again every week by a schedule: the templates are the part that ages.
+
+# --- build -------------------------------------------------------------------
+# on the builder's own platform, as in Dockerfile
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+WORKDIR /src
+COPY go.* VERSION ./
+RUN go mod download
+COPY *.go CHANGELOG.md openapi.yaml ./
+COPY internal ./internal
+COPY templates ./templates
+COPY assets ./assets
+ARG BUILD=dev
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o /valida .
+
+# --- templates ---------------------------------------------------------------
+# files, the same for every platform. nuclei checks their signatures when it installs them and
+# writes the version and the list of those not to run (.nuclei-ignore) in its .config.
+FROM --platform=$BUILDPLATFORM docker.io/projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb AS templates
+ENV HOME=/opt/nuclei
+# changes every build, so that a cached layer never passes for this week's templates
+ARG BUILD=dev
+RUN echo "templates of build $BUILD" && mkdir -p /opt/nuclei \
+ && nuclei -update-templates -ud /opt/nuclei/templates \
+ && test -s /opt/nuclei/.config/nuclei/.nuclei-ignore \
+ && grep -q '"nuclei-templates-version":"v' /opt/nuclei/.config/nuclei/.templates-config.json \
+ && chmod -R a+rX /opt/nuclei
+
+# --- runtime -----------------------------------------------------------------
+# only copies: nothing to emulate for the other platform
+FROM docker.io/projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb
+COPY --from=templates /opt/nuclei /opt/nuclei
+COPY --from=build /valida /usr/local/bin/valida
+ENV HOME=/opt/nuclei
+USER 65534:65534
+ENTRYPOINT ["/usr/local/bin/valida"]
+CMD ["scan"]

@@ -1,0 +1,24 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.findings_title}}</h1>
+  <p class="lede">{{.T.findings_lede}}</p>
+</section>
+{{with .Data}}
+<form method="get" action="/findings" class="filters">
+  <label>{{$.T.col_target}} <select name="target"><option value="">{{$.T.all}}</option>{{range .Targets}}<option value="{{.ID}}"{{if eq .ID $.Data.Filter.TargetID}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>{{$.T.col_severity}} <select name="severity"><option value="">{{$.T.all}}</option>{{range .Severities}}<option value="{{.}}"{{if eq . $.Data.Filter.Severity}} selected{{end}}>{{index $.T (print "sev_" .)}}</option>{{end}}</select></label>
+  <label>{{$.T.col_state}} <select name="state">{{range .States}}<option value="{{.}}"{{if eq . $.Data.Filter.State}} selected{{end}}>{{index $.T (print "fs_" .)}}</option>{{end}}</select></label>
+  <button class="secondary">{{$.T.filter}}</button>
+</form>
+{{template "done" (say .Done $.T)}}
+<div class="cat"><h2>{{$.T.findings_title}} · {{.Total}}</h2><div class="rule"></div></div>
+{{if .Findings}}{{template "findingtable" (dict "Rows" .Findings "Page" $ "Now" .Now "Back" .Back "Act" true)}}{{else}}<div class="card"><p>{{$.T.findings_empty}}</p></div>{{end}}
+{{template "pager" (dict "P" .Pager "T" $.T)}}
+<dl class="legend">
+  <div><dt>{{$.T.fs_open}}</dt><dd>{{$.T.legend_open}}</dd></div>
+  <div><dt>{{$.T.fs_accepted}}</dt><dd>{{$.T.legend_accepted}}</dd></div>
+  <div><dt>{{$.T.fs_gone}}</dt><dd>{{$.T.legend_gone}}</dd></div>
+</dl>
+{{end}}
+{{template "foot" .}}

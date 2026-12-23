@@ -1,0 +1,602 @@
+openapi: 3.1.0
+info:
+  title: valida API
+  version: "1"
+  summary: The targets, scans and findings of valida, for scripts and agents.
+  description: |
+    Everything the panel shows, as JSON. Reads take a token or a signed-in browser session;
+    writes take only a Bearer token holding the route's scope (`targets:write`, or `scan:run`
+    for the scanner): a browser session never writes.
+
+    Shape shared by every app of the family (open/base/goweb, package api, decision 0009):
+    JSON objects that carry `version`; lists under their own name with `total`, `limit` and
+    `offset`; times in RFC 3339 UTC or `null`; errors as `{"error", "message", "fields"}`.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+security:
+  - bearer: []
+  - session: []
+tags:
+  - name: targets
+  - name: rounds
+  - name: findings
+  - name: scanner
+    description: Between the panel and `valida scan` (internal/wire). Not for scripts.
+  - name: meta
+paths:
+  /api/v1/health:
+    get:
+      tags: [meta]
+      operationId: health
+      summary: The app's health in the family's common format
+      description: |
+        `checks` has `database`, `worker` (degraded when it has not ticked in the last 90 s
+        or never ran), `scanner` (degraded when it has not asked for work in the last 5 minutes)
+        and, with a config file, `config` (degraded while a refused file keeps
+        the last good one in use).
+      responses:
+        "200":
+          description: ok or degraded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "503":
+          description: down (the database is unreachable).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+  /api/v1/summary:
+    get:
+      tags: [targets]
+      operationId: summary
+      summary: The dashboard's numbers
+      responses:
+        "200":
+          description: How things stand.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, targets, enabled, failing, open, accepted, waiting, next_at]
+                properties:
+                  version: {type: string}
+                  targets: {type: integer}
+                  enabled: {type: integer}
+                  failing: {type: integer, description: Targets whose last scan does not count.}
+                  open: {$ref: "#/components/schemas/Counts"}
+                  accepted: {type: integer}
+                  waiting: {type: integer, description: Scans running or queued.}
+                  next_at: {$ref: "#/components/schemas/Time"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/targets:
+    get:
+      tags: [targets]
+      operationId: listTargets
+      summary: The targets, by name
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
+      responses:
+        "200":
+          description: A page of them.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/List"
+                  - type: object
+                    required: [version, targets]
+                    properties:
+                      version: {type: string}
+                      targets:
+                        type: array
+                        items: {$ref: "#/components/schemas/Target"}
+        "400": {$ref: "#/components/responses/BadParameter"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/targets/{name}:
+    put:
+      tags: [targets]
+      operationId: putTarget
+      summary: Add a target, or replace it whole
+      security:
+        - bearer: ["targets:write"]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The target's name.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TargetBody"}
+      responses:
+        "200":
+          description: Replaced.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, target]
+                properties:
+                  version: {type: string}
+                  target: {$ref: "#/components/schemas/Target"}
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, target]
+                properties:
+                  version: {type: string}
+                  target: {$ref: "#/components/schemas/Target"}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Invalid"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+    delete:
+      tags: [targets]
+      operationId: deleteTarget
+      summary: Delete a target with its rounds and findings
+      security:
+        - bearer: ["targets:write"]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The target's name.
+          schema: {type: string}
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, deleted]
+                properties:
+                  version: {type: string}
+                  deleted: {type: string}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/targets/{name}/rounds:
+    post:
+      tags: [targets]
+      operationId: scanNow
+      summary: Ask for a scan now
+      description: |
+        It starts in seconds, or when the scan that is running ends: there is one at a time.
+        Outside the hours in `scan.window` it needs `{"outside_window": true}`.
+      security:
+        - bearer: ["targets:write"]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The target's name.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                outside_window: {type: boolean, default: false}
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, round]
+                properties:
+                  version: {type: string}
+                  round: {type: integer}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/rounds:
+    get:
+      tags: [rounds]
+      operationId: listRounds
+      summary: The scans, newest first
+      parameters:
+        - name: target
+          in: query
+          description: Only this target, by name.
+          schema: {type: string}
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
+      responses:
+        "200":
+          description: A page of them.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/List"
+                  - type: object
+                    required: [version, rounds]
+                    properties:
+                      version: {type: string}
+                      rounds:
+                        type: array
+                        items: {$ref: "#/components/schemas/Round"}
+        "400": {$ref: "#/components/responses/BadParameter"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/findings:
+    get:
+      tags: [findings]
+      operationId: listFindings
+      summary: The findings, worst first
+      parameters:
+        - name: target
+          in: query
+          description: Only this target, by name.
+          schema: {type: string}
+        - name: state
+          in: query
+          description: Open leaves the accepted ones out.
+          schema: {type: string, enum: [open, accepted, gone, all], default: open}
+        - name: severity
+          in: query
+          description: Only this severity.
+          schema: {type: string, enum: [critical, high, medium, low]}
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
+      responses:
+        "200":
+          description: A page of them.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/List"
+                  - type: object
+                    required: [version, findings]
+                    properties:
+                      version: {type: string}
+                      findings:
+                        type: array
+                        items: {$ref: "#/components/schemas/Finding"}
+        "400": {$ref: "#/components/responses/BadParameter"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/scanner/claim:
+    post:
+      tags: [scanner]
+      operationId: claimRound
+      summary: Take the next round, if there is one
+      security:
+        - bearer: ["scan:run"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: internal/wire ClaimRequest.}
+      responses:
+        "200":
+          description: The round to do, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, job]
+                properties:
+                  version: {type: string}
+                  job: {type: [object, "null"], description: internal/wire Job.}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/scanner/rounds/{id}/heartbeat:
+    post:
+      tags: [scanner]
+      operationId: heartbeat
+      summary: Say that a round goes on
+      security:
+        - bearer: ["scan:run"]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The round's id.
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: internal/wire Progress.}
+      responses:
+        "200":
+          description: Whether to go on.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, cancel]
+                properties:
+                  version: {type: string}
+                  cancel: {type: boolean}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/scanner/rounds/{id}/result:
+    post:
+      tags: [scanner]
+      operationId: result
+      summary: Hand in a round's one result
+      security:
+        - bearer: ["scan:run"]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The round's id.
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: internal/wire Result.}
+      responses:
+        "200":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, round]
+                properties:
+                  version: {type: string}
+                  round: {$ref: "#/components/schemas/Round"}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Invalid"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/openapi.json:
+    get:
+      tags: [meta]
+      operationId: openapi
+      summary: This document, as JSON
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI 3.1 document. Public; it holds no data.
+          content:
+            application/json:
+              schema: {type: object}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        `valida_<id>_<secret>`. Read tokens are made on `/api-docs` (1, 7 or 30 days) or with
+        `valida token add <name> --days N`; a writing token only on the command line:
+        `valida token add <name> --days N --scope read --scope targets:write`.
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+      description: A signed-in browser session also reads, so the URLs open in a browser. It never writes.
+  parameters:
+    limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    offset:
+      name: offset
+      in: query
+      schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+  responses:
+    BadParameter:
+      description: A parameter out of range (`bad_parameter`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    BadBody:
+      description: 'Not one JSON object with known fields only (`bad_json`).'
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Unauthorized:
+      description: No token, or a bad or expired one.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Forbidden:
+      description: The token lacks the route's scope, or a browser session tried to write.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    NotFound:
+      description: No such thing (`not_found`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Conflict:
+      description: '`busy` (a round waits or runs, or the name was taken), `outside_window` or `claim_lost`.'
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Invalid:
+      description: >-
+        `invalid`, with `fields`: `name`, `url` (`url`, `domain`), `address` (`address`,
+        `internal`), `days`, `at` (`at`, `window`), `profile`.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    TooMany:
+      description: Repeated bad tokens from one address.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Internal:
+      description: Logged by the app; the answer never carries the detail.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    Time:
+      description: RFC 3339 in UTC, or null when unknown.
+      oneOf:
+        - {type: string, format: date-time}
+        - {type: "null"}
+    List:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: {type: integer, description: Items in the whole list.}
+        limit: {type: integer}
+        offset: {type: integer}
+    Problem:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: >-
+            unauthorized, forbidden, too_many_attempts, bad_parameter, bad_json, not_found,
+            invalid, busy, outside_window, claim_lost, internal
+        message: {type: string}
+        fields:
+          type: array
+          items:
+            type: object
+            properties:
+              field: {type: string}
+              code: {type: string}
+    Health:
+      type: object
+      required: [app, version, status, checks]
+      properties:
+        app: {type: string}
+        version: {type: string}
+        status: {type: string, enum: [ok, degraded, down]}
+        checks:
+          type: object
+          additionalProperties:
+            type: object
+            required: [status]
+            properties:
+              status: {type: string, enum: [ok, degraded, down]}
+              detail: {type: string}
+              at: {$ref: "#/components/schemas/Time"}
+    Counts:
+      type: object
+      required: [critical, high, medium, low]
+      properties:
+        critical: {type: integer}
+        high: {type: integer}
+        medium: {type: integer}
+        low: {type: integer}
+    TargetBody:
+      type: object
+      additionalProperties: false
+      required: [url, profile]
+      properties:
+        url: {type: string, description: "The real address, https://name, without a path; its domain must be in targets.domains."}
+        address: {type: string, description: "The service inside, host:port or tls:host:port; empty scans the address above."}
+        enabled: {type: boolean, default: false}
+        days: {type: array, items: {type: integer, minimum: 0, maximum: 6}, description: "0 is Sunday. Empty: only when asked."}
+        at: {type: string, description: "02:30, in the config file's timezone, inside scan.window."}
+        profile: {type: string}
+    Target:
+      type: object
+      required: [name, url, address, enabled, days, at, profile, next_at, last_round, open, updated_by, updated_at]
+      properties:
+        name: {type: string}
+        url: {type: string, description: "The real address, https://name, without a path; its domain must be in targets.domains."}
+        address: {type: string, description: "The service inside, host:port or tls:host:port; empty scans the address above."}
+        enabled: {type: boolean, default: false}
+        days: {type: array, items: {type: integer, minimum: 0, maximum: 6}, description: "0 is Sunday. Empty: only when asked."}
+        at: {type: string, description: "02:30, in the config file's timezone, inside scan.window."}
+        profile: {type: string}
+        next_at: {$ref: "#/components/schemas/Time"}
+        last_round:
+          oneOf:
+            - $ref: "#/components/schemas/Round"
+            - {type: "null"}
+        open: {$ref: "#/components/schemas/Counts"}
+        updated_by: {type: string}
+        updated_at: {$ref: "#/components/schemas/Time"}
+    Round:
+      type: object
+      required: [id, target, status, valid, created_by, created_at, started_at, finished_at, profile, seconds, templates, requests, planned, errors, baseline_ms, peak_ms, nuclei_version, templates_version, found, new, gone]
+      properties:
+        id: {type: integer}
+        target: {type: string}
+        status: {type: string, enum: [queued, running, done]}
+        valid: {type: boolean, description: "Whether the scan says anything: only then can a missing finding count as gone."}
+        reason: {type: string, description: "Why it does not count: address, unreachable, brake_slow, brake_failing, too_few_requests, stopped_early, too_many_errors, refused, time_limit, canceled, scanner_error, scanner_lost, outside_the_window."}
+        created_by: {type: string, description: "schedule, `<provider>:<account>` or `token:<name>`."}
+        created_at: {$ref: "#/components/schemas/Time"}
+        started_at: {$ref: "#/components/schemas/Time"}
+        finished_at: {$ref: "#/components/schemas/Time"}
+        profile: {type: string}
+        seconds: {type: integer}
+        templates: {type: integer}
+        requests: {type: integer}
+        planned: {type: integer}
+        errors: {type: integer}
+        baseline_ms: {type: integer}
+        peak_ms: {type: integer}
+        nuclei_version: {type: string}
+        templates_version: {type: string}
+        found: {type: integer}
+        new: {type: integer}
+        gone: {type: integer}
+    Finding:
+      type: object
+      required: [id, target, template, path, name, severity, state, first_seen, last_seen, gone_at, accepted_until]
+      properties:
+        id: {type: integer}
+        target: {type: string}
+        template: {type: string}
+        matcher: {type: string}
+        path: {type: string, description: Without the query string.}
+        name: {type: string}
+        severity: {type: string, enum: [critical, high, medium, low]}
+        state: {type: string, enum: [open, accepted, gone]}
+        first_seen: {$ref: "#/components/schemas/Time"}
+        last_seen: {$ref: "#/components/schemas/Time"}
+        gone_at: {$ref: "#/components/schemas/Time"}
+        accepted_until: {$ref: "#/components/schemas/Time"}
+        accepted_reason: {type: string}
+        accepted_by: {type: string}

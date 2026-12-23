@@ -1,0 +1,25 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker">{{$.T.kicker}}</p>
+  <h1>{{$.T.hero_a}} <em>{{$.T.hero_b}}</em></h1>
+  <p class="lede">{{$.T.dash_lede}}</p>
+</section>
+{{template "done" (say .Stopped $.T)}}
+<div class="tiles">
+  <div class="tile{{if or .Open.Critical .Open.High}} hl{{end}}"><div class="lab">{{$.T.tile_serious}}</div><div class="val"><a href="/findings"{{if or .Open.Critical .Open.High}} class="danger"{{end}}>{{add .Open.Critical .Open.High}}</a></div><div class="small">{{$.T.tile_of}} {{.Open.Total}} {{$.T.tile_open}}</div></div>
+  <div class="tile{{if .Failing}} hl{{end}}"><div class="lab">{{$.T.tile_failing}}</div><div class="val">{{.Failing}}</div><div class="small">{{$.T.tile_failing_sub}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.tile_targets}}</div><div class="val"><a href="/targets">{{.Enabled}}</a></div><div class="small">{{$.T.tile_of}} {{len .Targets}} {{$.T.tile_registered}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.tile_next}}</div><div class="val date">{{when .Next $.TZ $.Lang}}</div><div class="small">{{.NextName}}</div></div>
+</div>
+{{if not .ScannerOK}}<p role="status"><span class="pill warn">{{$.T.scanner_away}}</span> {{$.T.scanner_seen}} {{when .Scanner $.TZ $.Lang}}</p>{{end}}
+{{if .Waiting}}
+<div class="cat"><h2>{{$.T.now_title}}</h2><div class="rule"></div></div>
+{{template "roundtable" (rows .Waiting $)}}
+{{end}}
+<div class="cat"><h2>{{$.T.targets_title}}</h2><div class="rule"></div></div>
+{{if .Targets}}{{template "targettable" (rows .Targets $)}}{{else}}<div class="card"><p>{{$.T.targets_empty}}</p></div>{{end}}
+<p class="small">{{$.T.window_is}} {{.Window}}. {{if .Tools}}{{.Tools}}.{{end}}</p>
+{{template "roundlegend" $}}
+{{end}}
+{{template "foot" .}}

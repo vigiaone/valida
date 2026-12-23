@@ -1,0 +1,42 @@
+{{define "done"}}{{if .}}<p role="status"><span class="pill info">{{.}}</span></p>{{end}}{{end}}
+{{define "outcome"}}<span class="pill {{outcome .R.Outcome}}">{{index .T (print "out_" .R.Outcome)}}</span>{{if and .R.Reason (eq .R.Outcome "invalid")}}<br><span class="small">{{index .T (print "reason_" .R.Reason)}}</span>{{end}}{{end}}
+{{define "counts"}}{{if .C.Total}}{{if .C.Critical}}<span class="pill danger">{{.C.Critical}} {{.T.sev_critical}}</span> {{end}}{{if .C.High}}<span class="pill danger">{{.C.High}} {{.T.sev_high}}</span> {{end}}{{if .C.Medium}}<span class="pill warn">{{.C.Medium}} {{.T.sev_medium}}</span> {{end}}{{if .C.Low}}<span class="pill">{{.C.Low}} {{.T.sev_low}}</span>{{end}}{{else}}—{{end}}{{end}}
+{{define "targettable"}}{{$p := .Page}}<div class="card"><table>
+  <thead><tr><th>{{$p.T.col_target}}</th><th>{{$p.T.col_open}}</th><th>{{$p.T.col_last}}</th><th>{{$p.T.col_next}}</th><th>{{$p.T.col_profile}}</th></tr></thead>
+  <tbody>{{range .Rows}}<tr>
+    <td class="wide brk"><a href="/targets/{{.ID}}">{{.Name}}</a>{{if not .Enabled}} <span class="pill">{{$p.T.paused}}</span>{{end}}<br><span class="mono small">{{.URL}}</span></td>
+    <td>{{template "counts" (dict "C" .Open "T" $p.T)}}</td>
+    <td>{{if .Last.ID}}{{template "outcome" (dict "R" .Last "T" $p.T)}}<br><a class="small when" href="/rounds/{{.Last.ID}}">{{when .Last.Finished $p.TZ $p.Lang}}</a>{{else}}<span class="small">{{$p.T.never}}</span>{{end}}</td>
+    <td class="small when">{{when .Next $p.TZ $p.Lang}}</td>
+    <td class="mono small">{{.Profile}}</td>
+  </tr>{{end}}</tbody>
+</table></div>{{end}}
+{{define "roundtable"}}{{$p := .Page}}<div class="card"><table>
+  <thead><tr><th>{{$p.T.col_when}}</th><th>{{$p.T.col_target}}</th><th>{{$p.T.col_result}}</th><th>{{$p.T.col_found}}</th><th>{{$p.T.col_requests}}</th><th>{{$p.T.col_took}}</th></tr></thead>
+  <tbody>{{range .Rows}}<tr>
+    <td class="small when"><a href="/rounds/{{.ID}}">{{if .Started.IsZero}}{{when .CreatedAt $p.TZ $p.Lang}}{{else}}{{when .Started $p.TZ $p.Lang}}{{end}}</a><br>{{if .Scheduled}}{{$p.T.by_schedule}}{{else}}<span class="mono">{{.CreatedBy}}</span>{{end}}</td>
+    <td class="brk name"><a href="/targets/{{.TargetID}}">{{.Target}}</a></td>
+    <td>{{template "outcome" (dict "R" . "T" $p.T)}}</td>
+    <td class="small">{{if eq .Status "done"}}{{.Found}}{{if .New}} · {{.New}} {{$p.T.new_ones}}{{end}}{{if .Gone}} · {{.Gone}} {{$p.T.gone_ones}}{{end}}{{else}}—{{end}}</td>
+    <td class="small">{{if eq .Status "running"}}<progress max="100" value="{{.Percent}}" aria-label="{{$p.T.progress}}">{{.Percent}}%</progress> {{.Percent}}%{{else}}{{.Requests}}{{end}}</td>
+    <td class="small when">{{if eq .Status "done"}}{{took .Seconds}}{{else}}—{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>{{end}}
+{{define "findingtable"}}{{$p := .Page}}{{$back := .Back}}{{$act := .Act}}<div class="card"><table>
+  <thead><tr><th>{{$p.T.col_severity}}</th><th>{{$p.T.col_what}}</th><th>{{$p.T.col_where}}</th><th>{{$p.T.col_first}}</th><th>{{$p.T.col_state}}</th>{{if and $act $p.Editor}}<th><span class="sr">{{$p.T.col_actions}}</span></th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}{{$state := .State $.Now}}<tr>
+    <td><span class="pill {{sev .Severity}}">{{index $p.T (print "sev_" .Severity)}}</span></td>
+    <td class="small brk wide">{{.Name}}<br><span class="mono">{{.Template}}{{if .Matcher}} · {{.Matcher}}{{end}}</span></td>
+    <td class="small brk wide"><a href="/targets/{{.TargetID}}">{{.Target}}</a><br><span class="mono">{{.Path}}</span></td>
+    <td class="small when">{{when .First $p.TZ $p.Lang}}</td>
+    <td class="small">{{index $p.T (print "fs_" $state)}}{{if eq $state "accepted"}}<br>{{$p.T.until}} {{when .Until $p.TZ $p.Lang}}<br>{{.Reason}}<br><span class="mono">{{.By}}</span>{{else if eq $state "gone"}}<br>{{when .GoneAt $p.TZ $p.Lang}}{{end}}</td>
+    {{if and $act $p.Editor}}<td class="actions">{{if eq $state "open"}}<details><summary>{{$p.T.accept}}</summary><form method="post" action="/findings/{{.ID}}/accept">{{$p.CSRF}}<input type="hidden" name="back" value="{{$back}}"><input name="reason" maxlength="300" required autocomplete="off" placeholder="{{$p.T.reason}}" aria-label="{{$p.T.reason}}"><label class="small">{{$p.T.for_days}} <input name="days" type="number" min="1" max="365" value="90" required></label><button class="secondary">{{$p.T.save}}</button></form></details>{{else if eq $state "accepted"}}<form method="post" action="/findings/{{.ID}}/accept" class="inline">{{$p.CSRF}}<input type="hidden" name="back" value="{{$back}}"><input type="hidden" name="days" value="0"><button class="secondary">{{$p.T.unaccept}}</button></form>{{end}}</td>{{end}}
+  </tr>{{end}}</tbody>
+</table></div>{{end}}
+{{define "roundlegend"}}<dl class="legend">
+  <div><dt><span class="pill ok">{{.T.out_valid}}</span></dt><dd>{{.T.legend_valid}}</dd></div>
+  <div><dt><span class="pill danger">{{.T.out_invalid}}</span></dt><dd>{{.T.legend_invalid}}</dd></div>
+  <div><dt><span class="pill warn">{{.T.out_missed}}</span></dt><dd>{{.T.legend_missed}}</dd></div>
+</dl>{{end}}
+{{define "pager"}}{{if or .P.Prev .P.Next}}<p>{{if .P.Prev}}<a class="btn secondary" href="{{.P.Prev}}">{{.T.prev}}</a>{{end}} {{if .P.Next}}<a class="btn secondary" href="{{.P.Next}}">{{.T.next}}</a>{{end}}</p>{{end}}{{end}}
+{{define "err"}}{{if .E}}<p class="err" id="{{.F}}-err">{{index .T (print "err_" .E)}}</p>{{end}}{{end}}
