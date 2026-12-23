@@ -291,17 +291,21 @@ func TestPublicAddress(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		status int // of everything but the front page
+		front  int
 		roots  bool
 		reason string
-	}{{"fine", 404, true, ""}, {"firewall", 403, true, wire.ReasonRefused}, {"busy", 429, true, wire.ReasonRefused}, {"another certificate", 200, false, wire.ReasonDown}} {
+	}{{"fine", 404, 200, true, ""}, {"firewall", 403, 200, true, wire.ReasonRefused}, {"firewall from the start", 403, 403, true, wire.ReasonRefused},
+		{"busy", 429, 200, true, wire.ReasonRefused}, {"another certificate", 200, 200, false, wire.ReasonDown}} {
 		t.Run(c.name, func(t *testing.T) {
 			l, err := net.Listen("tcp", "[::1]:0") // the relay takes the same port on 127.0.0.1
 			if err != nil {
 				t.Skip("no IPv6 here")
 			}
 			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/" {
+				if r.URL.Path != "/" && r.URL.Path != "" {
 					w.WriteHeader(c.status)
+				} else {
+					w.WriteHeader(c.front)
 				}
 			}))
 			srv.Listener.Close()

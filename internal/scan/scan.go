@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -169,9 +168,9 @@ func (s *Scanner) Run(ctx context.Context, j wire.Job, live *Live) (res wire.Res
 		return bad(wire.ReasonFailing)
 	}
 	refused := r.refusals.Load()
-	if !r.internal && status != http.StatusForbidden {
-		// between us and a public address there may be a firewall that answers 403 to a scanner; an
-		// app reached from inside says 403 for reasons of its own
+	if !r.internal {
+		// between us and a public address there may be a firewall that answers 403 to a scanner, the
+		// front page included; an app reached from inside says 403 for reasons of its own
 		refused += r.forbidden.Load()
 	}
 	if reason := judge(res, r.answers.Load(), refused); reason != "" {

@@ -48,7 +48,7 @@ round wrong "http://web.test:8080|nobody.test:8080|address|" &
 { sleep 25; docker kill "$N-half" >/dev/null; } &
 round half "http://web.test:8080|$N-half:8080|brake_failing|git-config" &
 wait
-trapped=$(docker logs "$N-trap" 2>/dev/null | grep -c . || true)
+trapped=$(docker logs "$N-trap" 2>/dev/null | grep -cE '^[0-9]{3} ' || true)
 echo "requests that left for another address: $trapped"; [ "$trapped" = 0 ] || touch "$D/failed"
 echo "what web answered:"; docker logs "$N-web" 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $1, $2}' | sort | uniq -c | sort -rn | head -12
 [ ! -e "$D/failed" ]
