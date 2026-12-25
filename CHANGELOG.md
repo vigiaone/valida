@@ -4,6 +4,12 @@ All notable changes to valida. Versions follow [SemVer](https://semver.org/); im
 published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
 `registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
 
+## 0.1.1 — 2026-12-25
+
+### Added
+- The dashboard and the front page says what the module uses to do its work, with links: nuclei
+  and its templates.
+
 ## 0.1.0 — 2026-12-23
 
 First version.
