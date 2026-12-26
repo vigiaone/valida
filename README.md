@@ -9,6 +9,7 @@ whoever runs a handful of services and wants to know what a stranger would see i
 
 - [How it works](#how-it-works)
 - [A scan, step by step](#a-scan-step-by-step)
+- [Container images](#container-images)
 - [Install](#install)
 - [API](#api)
 - [Architecture](#architecture)
@@ -56,6 +57,25 @@ requests carry the app's real name but go straight to the service, not through t
 
 Scan only what is yours: a target's address must be in `targets.domains`, and its internal address
 under `targets.internal` ([decision 0006](docs/decisions/0006-scan-without-hurting.md)).
+
+## Container images
+
+Two images in our public registry, the panel and worker (`valida`) and the scanner with nuclei
+(`valida-scanner`); pulling needs no account. The compose file already uses them. Run both on the same
+version.
+
+```bash
+docker pull registry.gutocarvalho.net/images/valida:latest
+docker pull registry.gutocarvalho.net/images/valida-scanner:latest
+```
+
+| Tag | Moves? |
+|---|---|
+| `X.Y.Z-BUILD` | Never. Pin this one in production. |
+| `X.Y.Z` | To the newest build of that version. |
+| `latest` | On every build. |
+
+Built for linux/amd64 and linux/arm64. All tags: [valida](https://gitlab.gutocarvalho.net/images/valida/container_registry) and [valida-scanner](https://gitlab.gutocarvalho.net/images/valida-scanner/container_registry).
 
 ## Install
 
