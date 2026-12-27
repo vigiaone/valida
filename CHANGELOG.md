@@ -4,6 +4,16 @@ All notable changes to valida. Versions follow [SemVer](https://semver.org/); im
 published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
 `registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
 
+## 0.2.0 — 2026-12-27
+
+### Added
+- With `vigia_central`, each report says where valida runs (Kubernetes, Docker, Podman or directly on
+  the machine), which it finds out by itself (goweb 0.40).
+
+### Changed
+- The README says it: valida is made and tested for containers, and running the binary directly on a
+  machine is not recommended.
+
 ## 0.1.1 — 2026-12-25
 
 ### Added

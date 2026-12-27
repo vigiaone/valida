@@ -79,6 +79,9 @@ Built for linux/amd64 and linux/arm64. All tags: [valida](https://gitlab.gutocar
 
 ## Install
 
+valida is made and tested for containers: Docker Compose, described here, or
+[Kubernetes](#on-kubernetes). Running it outside one is not recommended.
+
 ### 1. What you need
 
 - Docker with compose, and an address behind HTTPS for valida (e.g. `valida.example.org`): the
@@ -138,6 +141,10 @@ and `livenessProbe` on `/livez`, `readinessProbe` on `/readyz`. Its first lines 
 and the Secrets it expects. Two replicas of the panel, with the accounts in the database (below), one worker and one
 scanner. The scanner needs a NetworkPolicy of its own: out to the panel, DNS and the services it scans,
 nothing else.
+
+**Outside a container: not recommended.** valida is made and tested for containers, with Docker
+Compose or Kubernetes. `go build -o valida .` gives a binary for development; as an installation
+it is not tested, and the container's isolation (read-only, no privileges) is lost.
 
 ### Several replicas
 
