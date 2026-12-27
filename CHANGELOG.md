@@ -4,6 +4,12 @@ All notable changes to valida. Versions follow [SemVer](https://semver.org/); im
 published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
 `registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
 
+## 0.3.2 — 2026-12-27
+
+### Changed
+- The small label above the titles reads "vigia · valida", as in every module of the family; it named the
+  site that runs valida for its authors. The texts speak of your apps, not of ours.
+
 ## 0.3.1 — 2026-12-27
 
 ### Changed
