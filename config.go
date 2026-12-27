@@ -17,6 +17,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/auth/authdb"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 	"gitlab.gutocarvalho.net/open/vigia/valida/internal/wire"
 )
 
@@ -134,6 +135,8 @@ type fileConfig struct {
 	} `yaml:"scanner"`
 	// Metrics: the /metrics listener, opened by the panel only (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
+	// Updates: the daily lookup of new versions, by the panel only (goweb release, its decision 0022)
+	Updates release.Config `yaml:"updates"`
 	// reportKeys (report.go): vigia_central, panel, instance. Remove this line with report.go.
 	reportKeys `yaml:",inline"`
 	// Auth is goweb's "auth:" section (providers, session_ttl), read by auth.FromEnv at start.
@@ -379,6 +382,7 @@ func restartOnly(now, next fileConfig) []string {
 	add(strings.Join(now.TrustedProxies, ",") != strings.Join(next.TrustedProxies, ","), "trusted_proxies")
 	add(fmt.Sprint(now.Auth) != fmt.Sprint(next.Auth), "auth")
 	add(now.Metrics != next.Metrics, "metrics")
+	add(now.Updates.On() != next.Updates.On(), "updates")
 	for _, f := range restartKeys {
 		out = append(out, f(now, next)...)
 	}

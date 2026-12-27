@@ -33,6 +33,11 @@ Mastodon or OpenID Connect providers listed in the config file; each has a level
 
 Release notes are at `/release-notes` (and `/release-notes.json`).
 
+The panel shows the running version at the top and, in the footer, where it runs. Once a day it looks
+up the latest one in the public repository and registry and tells the administrators, on the page,
+when there is a new version. Nothing about the installation is sent; `updates.check: false` in
+`valida.yaml` turns it off.
+
 ## A scan, step by step
 
 A **target** is an app: its address, the weekdays and the hour, and a **profile**, which says how

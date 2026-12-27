@@ -75,6 +75,12 @@ auth:
 # metrics:
 #   listen: 127.0.0.1:9090   # in a container ":9090", with the port published on 127.0.0.1
 
+# Once a day the panel looks up the latest version of valida in its public repository and registry, and
+# tells the administrators when there is a new one. Nothing about this installation is sent.
+# false turns it off. Changes on restart.
+# updates:
+#   check: true
+
 # Reporting to vigia, the central platform (report.go; off without vigia_central).
 # vigia_central:
 #   url: https://central.example

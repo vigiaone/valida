@@ -28,6 +28,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/logkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 )
 
 //go:embed templates/*.html
@@ -151,6 +152,10 @@ func serve() error {
 	defer stop()
 	if rl != nil {
 		go rl.Run(ctx, configEvery, s.apply, func(err error) { log.Printf("config: refused, the last good one stays: %v", err) })
+	}
+	if cfg.Updates.On() {
+		s.latest = release.New("open/vigia", appName)
+		go s.latest.Run(ctx)
 	}
 	if err := m.Start(ctx, cfg.Metrics.Listen); err != nil {
 		return err
