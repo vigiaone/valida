@@ -5,8 +5,25 @@ valida runs [nuclei](https://github.com/projectdiscovery/nuclei) against your ow
 its day and hour, gently enough to bring nothing down, and keeps track of what it found. For
 whoever runs a handful of services and wants to know what a stranger would see in them.
 
+## Made for agents
+
+> **The goal of valida is to be used by an agent, through the API.** The web panel is information
+> for people. The API is for automation and, above all, for the agent that does the work with you.
+
+1. **The agent reads** the findings (`GET /api/v1/findings`).
+2. **It plans:** confirms each one and writes the plan to fix it.
+3. **You approve** the plan, or change it.
+4. **It carries out** the approved plan on your machines, with its own access, and checks the
+   result.
+
+A first request: *"Confirm the open findings and write the plan to fix the real ones."*
+
+The setup is ready to use in [open/vigia/agente](https://gitlab.gutocarvalho.net/open/vigia/agente): SSH keys, vault, work rules, a skill
+and the [guide](https://gitlab.gutocarvalho.net/open/vigia/agente/-/blob/main/docs/guide.md) ([português](https://gitlab.gutocarvalho.net/open/vigia/agente/-/blob/main/docs/guide.pt.md)).
+
 ## Contents
 
+- [Made for agents](#made-for-agents)
 - [How it works](#how-it-works)
 - [A scan, step by step](#a-scan-step-by-step)
 - [Container images](#container-images)
