@@ -4,6 +4,11 @@ All notable changes to valida. Versions follow [SemVer](https://semver.org/); im
 published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
 `registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
 
+## 0.3.1 — 2026-12-27
+
+### Changed
+- The running version sits under the name at the top, aligned to its right end (open/base/ui 0.6.2).
+
 ## 0.3.0 — 2026-12-27
 
 ### Added
