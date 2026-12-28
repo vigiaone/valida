@@ -101,8 +101,8 @@ Built for linux/amd64 and linux/arm64. All tags: [valida](https://gitlab.gutocar
 
 ## Install
 
-> **Want the whole stack?** [instala](https://gitlab.gutocarvalho.net/open/vigia/instala) puts the central panel, the sign-in and the four main
-> modules on one machine with a few commands; it doesn't include valida yet, which you add from here.
+> **Want the whole stack?** [instala](https://gitlab.gutocarvalho.net/open/vigia/instala) puts the central panel, the sign-in and the modules you
+> choose on one machine with a few commands; this section installs valida on its own.
 
 valida is made and tested for containers: Docker Compose, described here, or
 [Kubernetes](#on-kubernetes). Running it outside one is not recommended.
