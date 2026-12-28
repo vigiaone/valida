@@ -266,6 +266,18 @@ against throwaway containers, a target that dies halfway included.
 
 The panel and the worker's image is distroless, runs as nonroot with a read-only filesystem and no capabilities.
 
+**What is inside: the SBOM.** Each image carries the list of the packages and Go modules in it (SPDX), one per
+platform, attached in the registry. To read it without pulling the image:
+
+```sh
+docker buildx imagetools inspect registry.gutocarvalho.net/images/valida:latest \
+  --format '{{json (index .SBOM "linux/amd64").SPDX}}' > valida.spdx.json
+```
+
+`trivy sbom valida.spdx.json` lists the vulnerabilities known today in the Go modules. For the packages of the base
+image too, scan the image itself: `trivy image registry.gutocarvalho.net/images/valida:latest`.
+The scanner has its own, under `images/valida-scanner`.
+
 Report a vulnerability to contato@gutocarvalho.net, not in a public issue.
 
 ## Development
