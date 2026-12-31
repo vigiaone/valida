@@ -19,6 +19,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 	"gitlab.gutocarvalho.net/open/base/goweb/release"
 	"gitlab.gutocarvalho.net/open/vigia/valida/internal/relnotes"
@@ -57,6 +58,7 @@ func newServer(e envConfig, c fileConfig, ac auth.Config, tokens *auth.Tokens, s
 	s.apply(c)
 	ac.Title, ac.Family, ac.Version = appName, c.Family, version
 	ac.Lang = s.language
+	ac.Feedback = func(lang string) feedback.View { return s.cfg.Feedback.View(appName, version, lang) }
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, key string) {
 		p := s.newPage(w, r)
 		p.Status, p.AuthErr = status, key
@@ -196,7 +198,8 @@ type page struct {
 	Family   string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
 	T        map[string]string
 	Version  string
-	Release  release.View // the version, the notice of a new one, where it runs
+	Release  release.View  // the version, the notice of a new one, where it runs
+	Feedback feedback.View // where to report a problem
 	Path     string
 	Nav      string // which top link is current
 	Releases template.HTML
@@ -218,7 +221,7 @@ type page struct {
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.Family, T: translations[lang], Version: version, Release: s.latest.View(appName, version, lang, false), Path: r.URL.Path, TZ: s.cfg.location()}
+	p := page{Lang: lang, Family: s.cfg.Family, T: translations[lang], Version: version, Release: s.latest.View(appName, version, lang, false), Feedback: s.cfg.Feedback.View(appName, version, lang), Path: r.URL.Path, TZ: s.cfg.location()}
 	if u, ok := s.auth.User(r); ok {
 		p.Release = s.latest.View(appName, version, lang, u.Level >= auth.Admin)
 		p.Account, p.Local = u.Name, u.Provider == "local"

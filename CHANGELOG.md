@@ -4,6 +4,18 @@ All notable changes to valida. Versions follow [SemVer](https://semver.org/); im
 published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
 `registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
 
+## 0.4.0 — 2026-12-30
+
+### Added
+- "Report a problem" in the header, and a block above the footer to report a problem or ask for a feature on
+  [Relata](https://relata.gutocarvalho.net), where an e-mail address is enough. The sign-in page has them too.
+  They are links with the app's name and version, and nothing is sent until a click. `feedback.show: false` takes them
+  off and `feedback.url` names another Relata.
+
+### Changed
+- The line of sections looks as in the central panel and stays in sight while the page scrolls. "Report a problem" is at its end.
+- goweb 0.56.0 and the family's ui 0.8.0.
+
 ## 0.3.2 — 2026-12-27
 
 ### Changed

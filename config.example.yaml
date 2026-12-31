@@ -70,6 +70,12 @@ auth:
     #   client_secret_env: VALIDA_BOLHA_CLIENT_SECRET
     #   roles: {Owner: admin, Moderator: editor}
 
+# The links to report a problem or ask for a feature on Relata: plain links, nothing is sent until a click.
+# Shown when left out; url names another Relata.
+# feedback:
+#   show: false
+#   url: https://relata.example.org
+
 # /metrics for Prometheus, on a port of its own (off when left out), the panel's alone. It asks
 # for no token: publish it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
 # metrics:

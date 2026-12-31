@@ -34,13 +34,7 @@ a.pill:hover{background:var(--surface-2)}
 .card>p,.card>form{margin:0;padding:16px 20px}
 .card>p+p{padding-top:0}
 /* the header: the app's own links on the first line, the sections on the second */
-.toplinks{flex-wrap:wrap;justify-content:flex-end;gap:8px}
-.toplinks .toggle,.sections .toggle{white-space:nowrap}
 .toplinks .who{max-width:15em;overflow:hidden;text-overflow:ellipsis}
-.sections{display:flex;flex-wrap:wrap;gap:4px;padding:0 0 12px;border-bottom:1px solid var(--border)}
-.sections .toggle{border-color:transparent;background:none}
-.sections .toggle:hover{color:var(--text)}
-.sections .toggle[aria-current]{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
 /* a form's boxes to tick, and what is wrong with a field */
 .field fieldset,fieldset.field{border:0;padding:0;margin:0 0 12px;min-width:0}
 fieldset.field legend{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin:0 0 6px;padding:0}
