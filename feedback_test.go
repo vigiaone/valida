@@ -16,16 +16,19 @@ func saysWhereToReport(t *testing.T, where, body string) {
 
 // Every page says where to report a problem: signed out, signed in, on goweb's own pages and where nothing was found.
 func TestReportLinks(t *testing.T) {
-	f := newFixture(t, "", "admin")
+	f := newFixture(t, "", "editor")
 	for _, p := range []string{"/login", "/release-notes"} {
 		_, body := f.get(f.anon, p)
 		saysWhereToReport(t, "signed out "+p, body)
 	}
 	for _, p := range []string{"/", "/api-docs", "/release-notes", "/account", "/nope"} {
-		_, body := f.get(f.client, p)
+		r, body := f.get(f.client, p)
+		if r.Request.URL.Path != p || p != "/account" && !strings.Contains(body, `<nav class="mods"`) {
+			t.Fatalf("%s: not the page of somebody signed in, but %s", p, r.Request.URL)
+		}
 		saysWhereToReport(t, p, body)
 	}
-	off := newFixture(t, "feedback: {show: false}\n", "admin")
+	off := newFixture(t, "feedback: {show: false}\n", "editor")
 	if _, body := off.get(off.client, "/"); strings.Contains(body, "report-top") || strings.Contains(body, `class="report"`) {
 		t.Error("turned off, and still there")
 	}
