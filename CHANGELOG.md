@@ -4,6 +4,12 @@ All notable changes to valida. Versions follow [SemVer](https://semver.org/); im
 published as `registry.gutocarvalho.net/images/valida:<version>-<build>` and
 `registry.gutocarvalho.net/images/valida-scanner:<version>-<build>`.
 
+## 0.4.1 — 2026-12-31
+
+### Changed
+- "Report a problem" is quieter: a line of text with two links above the footer, no longer a box, and a plain button at
+  the top. ui 0.9.0.
+
 ## 0.4.0 — 2026-12-30
 
 ### Added
