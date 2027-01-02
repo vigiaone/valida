@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 # --- templates ---------------------------------------------------------------
 # files, the same for every platform. nuclei checks their signatures when it installs them and
 # writes the version and the list of those not to run (.nuclei-ignore) in its .config.
-FROM --platform=$BUILDPLATFORM docker.io/projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb AS templates
+FROM --platform=$BUILDPLATFORM docker.io/projectdiscovery/nuclei:v3.12.0@sha256:57fd375fa7d68d5b0936b75e055d469ac142374b3ca850eb71330ad74bf4b688 AS templates
 ENV HOME=/opt/nuclei
 # changes every build, so that a cached layer never passes for this week's templates
 ARG BUILD=dev
@@ -30,7 +30,7 @@ RUN echo "templates of build $BUILD" && mkdir -p /opt/nuclei \
 
 # --- runtime -----------------------------------------------------------------
 # only copies: nothing to emulate for the other platform
-FROM docker.io/projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb
+FROM docker.io/projectdiscovery/nuclei:v3.12.0@sha256:57fd375fa7d68d5b0936b75e055d469ac142374b3ca850eb71330ad74bf4b688
 COPY --from=templates /opt/nuclei /opt/nuclei
 COPY --from=build /valida /usr/local/bin/valida
 ENV HOME=/opt/nuclei
